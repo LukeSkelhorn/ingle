@@ -600,8 +600,14 @@ input, select, textarea { -webkit-user-select: text; user-select: text; }
 .admin__head h1 { margin: 0; }
 .admin__main > p:first-child { margin: 0 0 8px; }
 
-.nudges { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 6px; }
-.nudges li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+/* Getting started: each step a button, with why beside it. */
+.nudges { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 10px; }
+.nudges li {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.nudges .btn { flex: none; }
+.nudges .muted { flex: 1 1 14em; }
 .tiles { list-style: none; padding: 0; margin: 0 0 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .tile {
   display: flex; flex-direction: column; gap: 2px; padding: 16px; border-radius: var(--radius); height: 100%; box-sizing: border-box;

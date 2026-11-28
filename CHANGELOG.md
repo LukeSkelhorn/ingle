@@ -6,6 +6,10 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+### Changed
+
+- **Admin's getting-started steps are buttons.** "Add your family" and "Set up the wall display" on Admin's home page are now buttons in their own boxes, with why beside each, so they're easier to spot and to tap.
+
 ## [v0.5.0] - 2026-11-28
 
 ### Added
