@@ -6,6 +6,10 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+### Added
+
+- **For developers: acting as an adult another service has signed in.** `Helpers.ActAs(r, household, person)` returns the request as that adult would send it, signed in, for a request a program has checked some other way, such as an app's API with a token. It replaces whatever the request's cookies said, so `Helpers.Actor`, `Helpers.Board()`, `app.AdultOf`, `app.HouseholdOf`, `Options.HouseholdState` and `Options.Restrict` all see that adult, and the database only their household. Nothing is stored, and anyone but an active adult of that household is `app.ErrNotAdult`. `Options.SignedOutElsewhere` runs after an adult taps **Sign me out everywhere else** in Admin › Devices, so the program can end sign-ins it keeps itself. Nothing changes for people running Ingle.
+
 ### Changed
 
 - **Admin's getting-started steps are buttons.** "Add your family" and "Set up the wall display" on Admin's home page are now buttons in their own boxes, with why beside each, so they're easier to spot and to tap.

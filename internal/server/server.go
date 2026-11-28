@@ -61,6 +61,9 @@ type Deps struct {
 	// error stops the delete. HouseholdDeleted runs once it has gone.
 	HouseholdDeleting func(ctx context.Context, hh int64) error
 	HouseholdDeleted  func(ctx context.Context, hh int64)
+	// SignedOutElsewhere runs after an adult signs out everywhere else from
+	// Admin › Devices, to end sign-ins the program keeps itself.
+	SignedOutElsewhere func(ctx context.Context, hh, personID int64)
 	// Restrict, if set, is asked before an adult does action to target; a
 	// non-empty reason refuses it, and is shown to them.
 	Restrict func(r *http.Request, action string, target int64) (reason string)

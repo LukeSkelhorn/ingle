@@ -582,6 +582,9 @@ func (s *Server) handleSignOutOthers(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	if s.SignedOutElsewhere != nil {
+		s.SignedOutElsewhere(r.Context(), hhOf(r), a.Person.ID)
+	}
 	s.renderDevices(w, r, http.StatusOK, "Signed out everywhere else.", nil)
 }
 
