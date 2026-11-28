@@ -6,6 +6,8 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+## [v0.5.1] - 2026-11-28
+
 ### Added
 
 - **For developers: acting as an adult another service has signed in.** `Helpers.ActAs(r, household, person)` returns the request as that adult would send it, signed in, for a request a program has checked some other way, such as an app's API with a token. It replaces whatever the request's cookies said, so `Helpers.Actor`, `Helpers.Board()`, `app.AdultOf`, `app.HouseholdOf`, `Options.HouseholdState` and `Options.Restrict` all see that adult, and the database only their household. Nothing is stored, and anyone but an active adult of that household is `app.ErrNotAdult`. `Options.SignedOutElsewhere` runs after an adult taps **Sign me out everywhere else** in Admin › Devices, so the program can end sign-ins it keeps itself. Nothing changes for people running Ingle.
@@ -311,7 +313,8 @@ The first release: a family chores board for a wall tablet, ready to run on a ho
 
 - First release: nothing to upgrade from. New installs start at the setup page.
 
-[Unreleased]: https://github.com/lukeskelhorn/ingle/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/lukeskelhorn/ingle/compare/v0.5.1...HEAD
+[v0.5.1]: https://github.com/lukeskelhorn/ingle/compare/v0.5.0...v0.5.1
 [v0.5.0]: https://github.com/lukeskelhorn/ingle/compare/v0.4.8...v0.5.0
 [v0.4.8]: https://github.com/lukeskelhorn/ingle/compare/v0.4.7...v0.4.8
 [v0.2.4]: https://github.com/lukeskelhorn/ingle/compare/v0.2.3...v0.2.4
