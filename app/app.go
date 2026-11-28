@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/avatar"
 	"github.com/lukeskelhorn/ingle/internal/backup"
@@ -115,6 +116,12 @@ func (h Helpers) RequireAdmin(next http.Handler) http.Handler { return h.srv.Req
 
 // RequireViewer lets only a household display or a signed-in adult reach h.
 func (h Helpers) RequireViewer(next http.Handler) http.Handler { return h.srv.RequireViewer(next) }
+
+// Board does what the board and Admin do, for another front end such as an app's API.
+func (h Helpers) Board() *board.Service { return h.srv.Board() }
+
+// Actor is who is acting on r, from Ingle's own display and session cookies.
+func (h Helpers) Actor(r *http.Request) board.Actor { return h.srv.ActorOf(r) }
 
 // StartSession starts an Ingle session for an adult the SignIn service has confirmed.
 func (h Helpers) StartSession(w http.ResponseWriter, r *http.Request, hh, personID int64) error {

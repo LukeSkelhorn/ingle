@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/avatar"
 	"github.com/lukeskelhorn/ingle/internal/calendar"
@@ -74,7 +75,7 @@ type Deps struct {
 // Actions an adult can be refused through Deps.Restrict.
 const (
 	ActionDeleteHousehold = "household.delete"
-	ActionArchivePerson   = "person.archive"
+	ActionArchivePerson   = board.ActionArchivePerson
 )
 
 // restricted is why the signed-in adult can't do action to target, or "".
@@ -94,11 +95,10 @@ type SignIn struct {
 // Server serves the Ingle web UI.
 type Server struct {
 	Deps
-	db         *sql.DB
-	pages      *pagePool
-	now        func() time.Time
-	events     *hub
-	lockEvents *hub
+	db    *sql.DB
+	pages *pagePool
+	now   func() time.Time
+	board *board.Service
 
 	loopKicks    []chan struct{}
 	loopsStarted atomic.Bool
@@ -108,22 +108,39 @@ type Server struct {
 
 // New builds a Server.
 func New(d Deps) (*Server, error) {
-	s := &Server{Deps: d, now: time.Now, events: newHub(), lockEvents: newHub()}
-	if d.Lock != nil {
-		d.Lock.OnChange(func(householdID int64) { s.lockEvents.publish(householdID, "") })
-	}
+	s := &Server{Deps: d, now: time.Now}
 	if d.Store != nil {
 		s.db = d.Store.DB
 	}
 	if s.Modules == nil {
 		s.Modules = module.NewService(d.Store, module.NewRegistry())
 	}
+	s.board = board.New(board.Deps{
+		Store: d.Store, Settings: d.Settings, Chores: d.Chores, Household: d.Household,
+		Auth: d.Auth, Lock: d.Lock, Modules: s.Modules, Locale: d.Locale,
+		ReadOnly: func(ctx context.Context, hh int64) (string, bool) {
+			st := s.state(ctx, hh)
+			return st.Notice, st.ReadOnly
+		},
+		Restrict: func(ctx context.Context, action string, target int64) string {
+			r, ok := ctx.Value(requestKey{}).(*http.Request)
+			if !ok {
+				return ""
+			}
+			return s.restricted(r, action, target)
+		},
+		PersonArchived: func(hh, personID int64) {
+			if s.Calendars != nil {
+				s.Calendars.ForgetPerson(hh, personID)
+			}
+		},
+	})
 	s.registerModules(s.Modules.Registry())
 	if d.Chores != nil {
 		d.Chores.SetModules(s.Modules.EnabledWith)
 	}
 	s.Modules.OnChange(func(householdID int64) {
-		s.lockEvents.publish(householdID, "")
+		s.board.LockChanged(householdID)
 		s.kickLoops()
 	})
 	p, err := loadPages(s.funcs())
@@ -135,7 +152,13 @@ func New(d Deps) (*Server, error) {
 }
 
 // SetClock replaces the clock (tests).
-func (s *Server) SetClock(now func() time.Time) { s.now = now }
+func (s *Server) SetClock(now func() time.Time) {
+	s.now = now
+	s.board.SetClock(now)
+}
+
+// Board is the service behind the board and Admin.
+func (s *Server) Board() *board.Service { return s.board }
 
 // Handler returns the root HTTP handler.
 func (s *Server) Handler() http.Handler {
@@ -188,9 +211,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /board/occurrences/{id}/do-for", viewer(s.handleDoFor))
 	mux.Handle("POST /board/completions/{id}/undo", viewer(s.handleUndo))
 	mux.Handle("GET /board/completions/{id}/review", viewer(s.handleReviewSheet))
-	mux.Handle("POST /board/completions/{id}/approve", viewer(s.boardReview(s.Chores.Approve, "Approved. Points added.")))
-	mux.Handle("POST /board/completions/{id}/reject", viewer(s.boardReview(s.Chores.Reject, "Not counted. It's back on the board.")))
-	mux.Handle("POST /board/completions/{id}/reverse", viewer(s.boardReview(s.Chores.Reverse, "Reversed. Points taken back.")))
+	mux.Handle("POST /board/completions/{id}/approve", viewer(s.boardReview(s.board.Approve, "Approved. Points added.")))
+	mux.Handle("POST /board/completions/{id}/reject", viewer(s.boardReview(s.board.Reject, "Not counted. It's back on the board.")))
+	mux.Handle("POST /board/completions/{id}/reverse", viewer(s.boardReview(s.board.Reverse, "Reversed. Points taken back.")))
 
 	admin := func(h http.HandlerFunc) http.Handler { return s.requireAdmin(s.writable(s.publishAfterWrite(h))) }
 	// Signing out and deleting the household work while read-only.
@@ -219,13 +242,13 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /admin/chores/{id}/archive", admin(s.handleChoreArchive))
 
 	mux.Handle("GET /admin/completions", admin(s.handleCompletions))
-	mux.Handle("POST /admin/completions/{id}/approve", admin(s.adminReview(s.Chores.Approve, "Approved.")))
-	mux.Handle("POST /admin/completions/{id}/reject", admin(s.adminReview(s.Chores.Reject, "Not counted; the chore is back on the board.")))
+	mux.Handle("POST /admin/completions/{id}/approve", admin(s.adminReview(s.board.Approve, "Approved.")))
+	mux.Handle("POST /admin/completions/{id}/reject", admin(s.adminReview(s.board.Reject, "Not counted; the chore is back on the board.")))
 	mux.Handle("POST /admin/completions/missed/{id}/done", admin(s.handleMarkDone))
 	mux.Handle("POST /admin/completions/missed/{id}/dismiss", admin(s.handleDismissMissed))
 	mux.Handle("POST /admin/completions/missed/dismiss", admin(s.handleDismissMissed))
 	mux.Handle("POST /admin/completions/missed/restore", admin(s.handleRestoreMissed))
-	mux.Handle("POST /admin/completions/{id}/reverse", admin(s.adminReview(s.Chores.Reverse, "Reversed; points taken back and the chore is back on the board.")))
+	mux.Handle("POST /admin/completions/{id}/reverse", admin(s.adminReview(s.board.Reverse, "Reversed; points taken back and the chore is back on the board.")))
 
 	mux.Handle("GET /admin/devices", admin(s.handleDevices))
 	mux.Handle("POST /admin/devices/register", admin(s.handleDeviceRegister))
@@ -363,7 +386,7 @@ func (s *Server) publishAfterWrite(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		next(w, r)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			s.events.publish(hhOf(r), "")
+			s.board.Changed(hhOf(r), "")
 		}
 	}
 }

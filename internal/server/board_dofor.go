@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/lukeskelhorn/ingle/internal/auth"
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
 )
@@ -86,48 +86,35 @@ func (s *Server) handleDoFor(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	chosen := newForm(r).optID("by")
-	adult := boardAdult(r)
-	if adult == nil {
-		device := identityFrom(r.Context()).Device
-		if device == nil {
-			setToast(w, toast{Message: needAdult, Error: true})
-			s.renderBoard(w, r, http.StatusForbidden)
-			return
-		}
-		if chosen == nil {
-			keypadError(w, http.StatusBadRequest, "Choose who did it.")
-			return
-		}
-		err := s.Auth.CheckUnlockPIN(r.Context(), device, *chosen, r.PostFormValue("pin"), s.clientAddr(r))
-		switch {
-		case errors.Is(err, auth.ErrLockedOut):
-			keypadError(w, http.StatusTooManyRequests, "Too many tries. Try again in 5 minutes.")
-			return
-		case errors.Is(err, auth.ErrBadCredentials):
-			keypadError(w, http.StatusUnauthorized, "Wrong PIN. Try again.")
-			return
-		case err != nil:
-			s.serverError(w, r, err)
-			return
-		}
+	by := board.DoForAdult{PIN: r.PostFormValue("pin")}
+	if chosen := newForm(r).optID("by"); chosen != nil {
+		by.AdultID = *chosen
 	}
-	if child == nil {
+	var childID int64
+	if child != nil {
+		childID = *child
+	}
+	d, err := s.board.DoFor(r.Context(), s.ActorOf(r), id, childID, by)
+	switch {
+	case errors.Is(err, board.ErrNoAdult):
+		keypadError(w, http.StatusBadRequest, "Choose who did it.")
+		return
+	case errors.Is(err, board.ErrTooManyPINs):
+		keypadError(w, http.StatusTooManyRequests, "Too many tries. Try again in 5 minutes.")
+		return
+	case errors.Is(err, board.ErrBadPIN):
+		keypadError(w, http.StatusUnauthorized, "Wrong PIN. Try again.")
+		return
+	case errors.Is(err, board.ErrNoPerson):
 		s.boardFailed(w, r, "Choose whose chore it is.")
 		return
-	}
-	by := chosen
-	if by == nil {
-		by = &adult.ID
-	}
-	c, err := s.Chores.DoFor(r.Context(), hhOf(r), id, *child, *by)
-	if err != nil {
+	case err != nil:
 		s.boardError(w, r, err)
 		return
 	}
 	s.boardDone(w, r, toast{
-		Message: "Thanks, " + s.personName(r, *by) + "! Done for " + s.personName(r, *child) + ".",
-		Undo:    "/board/completions/" + itoa(c.ID) + "/undo",
+		Message: "Thanks, " + nameOr(d.By) + "! Done for " + nameOr(d.Person) + ".",
+		Undo:    "/board/completions/" + itoa(d.CompletionID) + "/undo",
 	})
 }
 

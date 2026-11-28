@@ -2,51 +2,8 @@ package server
 
 import (
 	"net/http"
-	"sync"
 	"time"
 )
-
-type hub struct {
-	mu     sync.Mutex
-	subs   map[int64]map[chan struct{}]string
-	closed chan struct{}
-	once   sync.Once
-}
-
-func newHub() *hub {
-	return &hub{subs: map[int64]map[chan struct{}]string{}, closed: make(chan struct{})}
-}
-
-func (h *hub) subscribe(householdID int64, client string) (<-chan struct{}, func()) {
-	ch := make(chan struct{}, 1)
-	h.mu.Lock()
-	if h.subs[householdID] == nil {
-		h.subs[householdID] = map[chan struct{}]string{}
-	}
-	h.subs[householdID][ch] = client
-	h.mu.Unlock()
-	return ch, func() {
-		h.mu.Lock()
-		delete(h.subs[householdID], ch)
-		h.mu.Unlock()
-	}
-}
-
-func (h *hub) publish(householdID int64, from string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for ch, client := range h.subs[householdID] {
-		if from != "" && client == from {
-			continue
-		}
-		select {
-		case ch <- struct{}{}:
-		default:
-		}
-	}
-}
-
-func (h *hub) close() { h.once.Do(func() { close(h.closed) }) }
 
 const pingInterval = 25 * time.Second
 
@@ -65,7 +22,7 @@ func boardClient(v string) string {
 }
 
 // CloseStreams ends all open board event streams.
-func (s *Server) CloseStreams() { s.events.close() }
+func (s *Server) CloseStreams() { s.board.Close() }
 
 func (s *Server) handleBoardEvents(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
@@ -77,10 +34,8 @@ func (s *Server) handleBoardEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no") // nginx: don't buffer
 	w.WriteHeader(http.StatusOK)
 
-	ch, unsubscribe := s.events.subscribe(hhOf(r), boardClient(r.URL.Query().Get("client")))
+	sub, unsubscribe := s.board.Subscribe(hhOf(r), boardClient(r.URL.Query().Get("client")))
 	defer unsubscribe()
-	lockCh, unsubscribeLock := s.lockEvents.subscribe(hhOf(r), "")
-	defer unsubscribeLock()
 	lockEvent := func() string {
 		st, err := s.locked(r)
 		if err != nil {
@@ -107,11 +62,11 @@ func (s *Server) handleBoardEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-s.events.closed:
+		case <-sub.Closed:
 			return
-		case <-ch:
+		case <-sub.Board:
 			msg = "event: board\ndata: changed\n\n"
-		case <-lockCh:
+		case <-sub.Lock:
 			msg = lockEvent()
 		case <-ping.C:
 			msg = ": ping\n\n"

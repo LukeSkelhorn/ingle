@@ -407,7 +407,7 @@ func (s *Server) countdownsChanged(w http.ResponseWriter, r *http.Request, messa
 	if err == nil {
 		w.Header().Set("HX-Trigger", asciiJSON(b))
 	}
-	s.events.publish(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
+	s.board.Changed(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
 }
 
 func (s *Server) handleKidCountdownAdd(w http.ResponseWriter, r *http.Request) {

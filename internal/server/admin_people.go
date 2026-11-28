@@ -2,11 +2,11 @@ package server
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/avatar"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/household"
@@ -328,7 +328,7 @@ func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 		s.renderPerson(w, r, http.StatusUnprocessableEntity, f, errs, "")
 		return
 	}
-	p, err := s.Household.CreatePerson(r.Context(), hhOf(r), actor(r).Person.ID, in)
+	created, err := s.board.CreatePerson(r.Context(), s.ActorOf(r), in)
 	if err != nil {
 		_ = s.Avatars.Remove(newPhoto)
 		if errs, ok := validationErrors(err); ok {
@@ -338,18 +338,16 @@ func (s *Server) handlePersonCreate(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	p, err := s.Household.Person(r.Context(), hhOf(r), created.ID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	if err := s.savePersonCountdowns(r, p, f); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.fillChores(r)
 	redirect(w, r, "/admin/people/"+itoa(p.ID))
-}
-
-func (s *Server) fillChores(r *http.Request) {
-	if _, err := s.Chores.Materialise(r.Context(), hhOf(r), s.boardDay(r), chores.Window); err != nil {
-		s.Log.ErrorContext(r.Context(), "materialise chores", slog.Any("err", err))
-	}
 }
 
 func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
@@ -368,7 +366,7 @@ func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderPerson(w, r, http.StatusUnprocessableEntity, f, errs, "")
 		return
 	}
-	p, err := s.Household.UpdatePerson(r.Context(), hhOf(r), actor(r).Person.ID, cur.ID, in)
+	_, err = s.board.UpdatePerson(r.Context(), s.ActorOf(r), cur.ID, in)
 	if err != nil {
 		_ = s.Avatars.Remove(newPhoto)
 		if errs, ok := validationErrors(err); ok {
@@ -379,6 +377,11 @@ func (s *Server) handlePersonUpdate(w http.ResponseWriter, r *http.Request) {
 			s.renderPerson(w, r, http.StatusConflict, s.personFormFor(r, cur), nil, msg)
 			return
 		}
+		s.serverError(w, r, err)
+		return
+	}
+	p, err := s.Household.Person(r.Context(), hhOf(r), cur.ID)
+	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -439,11 +442,12 @@ func (s *Server) handlePersonArchive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if why := s.restricted(r, ActionArchivePerson, p.ID); why != "" {
-		s.renderPerson(w, r, http.StatusForbidden, s.personFormFor(r, p), nil, why)
+	err := s.board.ArchivePerson(r.Context(), s.ActorOf(r), p.ID)
+	var re *board.RestrictedError
+	if errors.As(err, &re) {
+		s.renderPerson(w, r, http.StatusForbidden, s.personFormFor(r, p), nil, re.Reason)
 		return
 	}
-	err := s.Household.ArchivePerson(r.Context(), hhOf(r), actor(r).Person.ID, p.ID)
 	if msg, ok := conflictMessage(err); ok {
 		s.renderPerson(w, r, http.StatusConflict, s.personFormFor(r, p), nil, msg)
 		return
@@ -451,9 +455,6 @@ func (s *Server) handlePersonArchive(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.serverError(w, r, err)
 		return
-	}
-	if s.Calendars != nil {
-		s.Calendars.ForgetPerson(hhOf(r), p.ID)
 	}
 	if actor(r).Person.ID == p.ID {
 		s.clearCookie(w, r, sessionCookie)
@@ -468,11 +469,10 @@ func (s *Server) handlePersonRestore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Household.RestorePerson(r.Context(), hhOf(r), actor(r).Person.ID, p.ID); err != nil {
+	if err := s.board.RestorePerson(r.Context(), s.ActorOf(r), p.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	s.fillChores(r)
 	redirect(w, r, "/admin/people/"+itoa(p.ID))
 }
 
@@ -511,24 +511,19 @@ func (s *Server) credentialAction(w http.ResponseWriter, r *http.Request, flash 
 	s.renderPerson(w, r, http.StatusOK, s.personFormFor(r, p), nil, flash)
 }
 
-var errKidPINOff = errors.New("my money is off")
-
 func (s *Server) handlePersonSetPIN(w http.ResponseWriter, r *http.Request) {
 	s.credentialAction(w, r, "PIN saved.", func(p dbq.Person, f *form) error {
-		if p.Kind != household.KindAdult && !s.moduleOn(r.Context(), modMoney) {
-			return errKidPINOff
-		}
 		if f.str("pin") != f.str("pin_confirm") {
 			f.errs.Add("pin_confirm", "The PINs don't match.")
 			return nil
 		}
-		return s.Household.SetPIN(r.Context(), hhOf(r), actor(r).Person.ID, p.ID, f.str("pin"), keepToken(r, p.ID))
+		return s.board.SetPIN(r.Context(), s.ActorOf(r), p.ID, f.str("pin"))
 	})
 }
 
 func (s *Server) handlePersonClearPIN(w http.ResponseWriter, r *http.Request) {
 	s.credentialAction(w, r, "PIN removed.", func(p dbq.Person, _ *form) error {
-		return s.Household.ClearPIN(r.Context(), hhOf(r), actor(r).Person.ID, p.ID, keepToken(r, p.ID))
+		return s.board.ClearPIN(r.Context(), s.ActorOf(r), p.ID)
 	})
 }
 
@@ -564,7 +559,7 @@ func conflictMessage(err error) (string, bool) {
 		return "At least one adult must be able to sign in, so this can't be done for the last one.", true
 	case errors.Is(err, household.ErrNotAdult):
 		return "Only adults can have a sign-in.", true
-	case errors.Is(err, errKidPINOff):
+	case errors.Is(err, board.ErrKidPINOff):
 		return "A child's PIN opens My money. Turn My money on in Admin › Modules first.", true
 	case errors.Is(err, household.ErrNotFound):
 		return "That person couldn't be found.", true
