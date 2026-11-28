@@ -6,6 +6,8 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-11-28
+
 ### Added
 
 - **For developers: the board's actions in the `app/board` package.** `Helpers.Board()` gives another front end, such as an app's API, the same actions the board and Admin use: reading the board, ticking off chores, approvals, rewards, money, locking the displays, and managing chores, people and rewards. `Helpers.Actor(r)` says who is acting. The package checks permissions and PINs itself, and returns typed errors for each refusal. The web board and Admin now act through it too. Nothing changes for people running Ingle. ([DOM-153](https://linear.app/skeltech/issue/DOM-153))
@@ -301,7 +303,8 @@ The first release: a family chores board for a wall tablet, ready to run on a ho
 
 - First release: nothing to upgrade from. New installs start at the setup page.
 
-[Unreleased]: https://github.com/lukeskelhorn/ingle/compare/v0.4.8...HEAD
+[Unreleased]: https://github.com/lukeskelhorn/ingle/compare/v0.5.0...HEAD
+[v0.5.0]: https://github.com/lukeskelhorn/ingle/compare/v0.4.8...v0.5.0
 [v0.4.8]: https://github.com/lukeskelhorn/ingle/compare/v0.4.7...v0.4.8
 [v0.2.4]: https://github.com/lukeskelhorn/ingle/compare/v0.2.3...v0.2.4
 [v0.2.3]: https://github.com/lukeskelhorn/ingle/compare/v0.2.2...v0.2.3
