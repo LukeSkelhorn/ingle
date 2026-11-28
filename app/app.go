@@ -53,6 +53,10 @@ type Options struct {
 	HouseholdDeleting func(ctx context.Context, hh int64) error
 	// HouseholdDeleted runs after household hh has been deleted.
 	HouseholdDeleted func(ctx context.Context, hh int64)
+	// SignedOutElsewhere runs after adult personID of hh signs out
+	// everywhere else from Admin › Devices, so sign-ins the program keeps
+	// itself, such as an app's, can end too.
+	SignedOutElsewhere func(ctx context.Context, hh, personID int64)
 	// Restrict, if set, is asked before the signed-in adult does action to
 	// target, one of the Action constants. A non-empty reason refuses it,
 	// and is shown to them instead of the button.
@@ -126,6 +130,20 @@ func (h Helpers) Actor(r *http.Request) board.Actor { return h.srv.ActorOf(r) }
 // StartSession starts an Ingle session for an adult the SignIn service has confirmed.
 func (h Helpers) StartSession(w http.ResponseWriter, r *http.Request, hh, personID int64) error {
 	return h.srv.StartSession(w, r, hh, personID)
+}
+
+// ErrNotAdult is returned by [Helpers.ActAs] for anyone but an active adult of the household.
+var ErrNotAdult = server.ErrNotAdult
+
+// ActAs returns r as if adult personID of hh had signed in on it, for a
+// request another service has authenticated, such as an app's with a token.
+// It replaces any display or session r's cookies gave it, so [Helpers.Actor],
+// [AdultOf], [HouseholdOf], [Helpers.Board], Options.HouseholdState and
+// Options.Restrict all see that adult, and the database only that household.
+// Nothing is stored: it lasts for r only. Anyone but an active adult of hh
+// is [ErrNotAdult].
+func (h Helpers) ActAs(r *http.Request, hh, personID int64) (*http.Request, error) {
+	return h.srv.ActAs(r, hh, personID)
 }
 
 // RegisterDisplay makes the browser of r a household display of hh, named name, added by adult by.
@@ -378,29 +396,30 @@ func build(ctx context.Context, opts Options) (*core, error) {
 	}
 
 	c.srv, err = server.New(server.Deps{
-		State:             state,
-		HouseholdDeleting: opts.HouseholdDeleting,
-		HouseholdDeleted:  opts.HouseholdDeleted,
-		Restrict:          opts.Restrict,
-		DisplayActions:    displayActions,
-		DataLink:          module.NavItem{Key: opts.DataLink.Path, Label: opts.DataLink.Label, Path: opts.DataLink.Path},
-		HeadScripts:       opts.HeadScripts,
-		Store:             st,
-		HouseholdID:       single,
-		ResolveHousehold:  opts.ResolveHousehold,
-		Households:        c.households,
-		Routes:            routes,
-		AdminLinks:        adminLinks,
-		Auth:              c.auth,
-		Settings:          c.set,
-		Chores:            c.chores,
-		Household:         hhSvc,
-		Avatars:           avatars,
-		Photos:            library,
-		Calendars:         cals,
-		Lock:              c.lock,
-		Takeout:           takeout.New(st, keys, library, avatars, log),
-		Modules:           module.NewService(st, module.NewRegistry()),
+		State:              state,
+		HouseholdDeleting:  opts.HouseholdDeleting,
+		HouseholdDeleted:   opts.HouseholdDeleted,
+		SignedOutElsewhere: opts.SignedOutElsewhere,
+		Restrict:           opts.Restrict,
+		DisplayActions:     displayActions,
+		DataLink:           module.NavItem{Key: opts.DataLink.Path, Label: opts.DataLink.Label, Path: opts.DataLink.Path},
+		HeadScripts:        opts.HeadScripts,
+		Store:              st,
+		HouseholdID:        single,
+		ResolveHousehold:   opts.ResolveHousehold,
+		Households:         c.households,
+		Routes:             routes,
+		AdminLinks:         adminLinks,
+		Auth:               c.auth,
+		Settings:           c.set,
+		Chores:             c.chores,
+		Household:          hhSvc,
+		Avatars:            avatars,
+		Photos:             library,
+		Calendars:          cals,
+		Lock:               c.lock,
+		Takeout:            takeout.New(st, keys, library, avatars, log),
+		Modules:            module.NewService(st, module.NewRegistry()),
 		Locale: locale.Locale{
 			Location:   cfg.Location,
 			DateFormat: cfg.DateFormat,

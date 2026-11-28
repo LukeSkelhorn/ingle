@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -777,9 +778,14 @@ func TestDevicesAdmin(t *testing.T) {
 	expect(t, wall.get("/"), http.StatusOK)
 
 	other := h.phone()
+	var signedOut []int64
+	h.srv.SignedOutElsewhere = func(_ context.Context, hh, personID int64) { signedOut = append(signedOut, hh, personID) }
 	expect(t, phone.post("/admin/sessions/others", nil), http.StatusOK, "Signed out everywhere else.")
 	expectRedirect(t, other.get("/admin"), "/signin")
 	expect(t, phone.get("/admin"), http.StatusOK)
+	if mum := h.person("Mum").ID; !slices.Equal(signedOut, []int64{h.hh, mum}) {
+		t.Errorf("SignedOutElsewhere got %v, want [%d %d]", signedOut, h.hh, mum)
+	}
 }
 
 func TestHTMXRedirect(t *testing.T) {

@@ -220,6 +220,37 @@ func (s *Server) StartSession(w http.ResponseWriter, r *http.Request, hh, person
 	return nil
 }
 
+// ErrNotAdult is returned by ActAs for anyone but an active adult of the household.
+var ErrNotAdult = errors.New("server: not an active adult of that household")
+
+// ActAs returns r as if active adult personID of hh had signed in on it, replacing
+// any display or session its cookies gave it. Its queries are scoped to hh.
+// A request whose address is another household's is refused.
+func (s *Server) ActAs(r *http.Request, hh, personID int64) (*http.Request, error) {
+	if hh <= 0 || personID <= 0 {
+		return nil, ErrNotAdult
+	}
+	if cur, err := s.resolveHousehold(r); err != nil {
+		return nil, err
+	} else if cur != 0 && cur != hh {
+		return nil, ErrNotAdult
+	}
+	ctx := withHousehold(r.Context(), hh)
+	p, err := s.Store.Q.GetPerson(ctx, dbq.GetPersonParams{HouseholdID: hh, ID: personID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotAdult
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get person: %w", err)
+	}
+	if p.HouseholdID != hh || p.Kind != household.KindAdult || p.ArchivedAt != nil {
+		return nil, ErrNotAdult
+	}
+	ctx = context.WithValue(ctx, ctxKey{}, identity{Session: &auth.Session{Kind: auth.KindPersonal, Person: p}})
+	r = r.WithContext(ctx)
+	return r.WithContext(context.WithValue(ctx, requestKey{}, r)), nil
+}
+
 // RegisterDisplay makes the browser of r a household display of hh, named name, added by adult by.
 func (s *Server) RegisterDisplay(w http.ResponseWriter, r *http.Request, hh int64, name string, by int64) error {
 	if cur := hhOf(r); cur != 0 && cur != hh {
