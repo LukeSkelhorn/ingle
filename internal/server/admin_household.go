@@ -83,7 +83,7 @@ func (s *Server) handleHouseholdDelete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.events.publish(hh, "")
+	s.board.Changed(hh, "")
 	s.clearCookie(w, r, sessionCookie)
 	s.clearCookie(w, r, deviceCookie)
 	http.Redirect(w, r, "/", http.StatusSeeOther)

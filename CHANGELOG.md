@@ -6,6 +6,10 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+### Added
+
+- **For developers: the board's actions in the `app/board` package.** `Helpers.Board()` gives another front end, such as an app's API, the same actions the board and Admin use: reading the board, ticking off chores, approvals, rewards, money, locking the displays, and managing chores, people and rewards. `Helpers.Actor(r)` says who is acting. The package checks permissions and PINs itself, and returns typed errors for each refusal. The web board and Admin now act through it too. Nothing changes for people running Ingle. ([DOM-153](https://linear.app/skeltech/issue/DOM-153))
+
 ## [v0.4.8] - 2026-11-24
 
 ### Changed

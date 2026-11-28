@@ -517,7 +517,7 @@ func (s *Server) handleChoreCreate(w http.ResponseWriter, r *http.Request) {
 		s.renderChore(w, r, http.StatusOK, f, nil, suggestionFlash(e, "chore"))
 		return
 	}
-	_, err = s.Chores.CreateChore(r.Context(), hhOf(r), actor(r).Person.ID, in, s.boardDay(r))
+	_, err = s.board.CreateChore(r.Context(), s.ActorOf(r), in)
 	if errs, ok := validationErrors(err); ok {
 		s.renderChore(w, r, http.StatusUnprocessableEntity, f, errs, "")
 		return
@@ -552,11 +552,15 @@ func (s *Server) handleChoreUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderChore(w, r, http.StatusOK, f, nil, suggestionFlash(e, "chore"))
 		return
 	}
-	c, err := s.Chores.UpdateChore(r.Context(), hhOf(r), actor(r).Person.ID, cur.ID, in, s.boardDay(r))
-	if errs, ok := validationErrors(err); ok {
-		s.renderChore(w, r, http.StatusUnprocessableEntity, f, errs, "")
+	if _, err := s.board.UpdateChore(r.Context(), s.ActorOf(r), cur.ID, in); err != nil {
+		if errs, ok := validationErrors(err); ok {
+			s.renderChore(w, r, http.StatusUnprocessableEntity, f, errs, "")
+			return
+		}
+		s.serverError(w, r, err)
 		return
 	}
+	c, err := s.Chores.Chore(r.Context(), hhOf(r), cur.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -580,7 +584,7 @@ func (s *Server) handleChoreArchive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if err := s.Chores.ArchiveChore(r.Context(), hhOf(r), actor(r).Person.ID, c.ID, s.boardDay(r)); err != nil {
+	if err := s.board.ArchiveChore(r.Context(), s.ActorOf(r), c.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}

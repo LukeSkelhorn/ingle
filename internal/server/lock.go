@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/lock"
 )
@@ -118,25 +119,13 @@ func (s *Server) handleLock(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	id := identityFrom(r.Context())
-	reason, by := lock.Manual, (*int64)(nil)
-	if id.Session != nil {
-		by = &id.Session.Person.ID
+	err := s.board.Lock(r.Context(), s.ActorOf(r))
+	if errors.Is(err, board.ErrNoUnlock) {
+		msg, _ := board.Message(err)
+		http.Error(w, msg, http.StatusConflict)
+		return
 	}
-	if id.Device == nil {
-		reason = lock.Remote
-	} else {
-		ok, err := s.Auth.CanUnlockOnDisplay(r.Context(), hhOf(r))
-		if err != nil {
-			s.serverError(w, r, err)
-			return
-		}
-		if !ok {
-			http.Error(w, "Set a household unlock code or an adult PIN first, so the display can be unlocked again.", http.StatusConflict)
-			return
-		}
-	}
-	if err := s.Lock.Lock(r.Context(), hhOf(r), by, reason); err != nil {
+	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -148,13 +137,13 @@ func (s *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	id := identityFrom(r.Context())
-	if id.Device == nil {
-		if id.Session == nil {
+	a := s.ActorOf(r)
+	if !a.IsDisplay() {
+		if !a.IsAdult() {
 			redirect(w, r, s.signInURL())
 			return
 		}
-		if err := s.Lock.Unlock(r.Context(), hhOf(r), &id.Session.Person.ID, lock.ByPhone); err != nil {
+		if err := s.board.UnlockByPhone(r.Context(), a); err != nil {
 			s.serverError(w, r, err)
 			return
 		}
@@ -166,14 +155,12 @@ func (s *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	var who *int64
-	var err error
+	var who int64
+	byPIN := false
 	if pid, perr := strconv.ParseInt(r.PostFormValue("person"), 10, 64); perr == nil {
-		err = s.Auth.CheckUnlockPIN(r.Context(), id.Device, pid, r.PostFormValue("code"), s.clientAddr(r))
-		who = &pid
-	} else {
-		who, err = s.Auth.CheckUnlockCode(r.Context(), id.Device, r.PostFormValue("code"), s.clientAddr(r))
+		who, byPIN = pid, true
 	}
+	err := s.board.UnlockDisplay(r.Context(), a, who, byPIN, r.PostFormValue("code"))
 	switch {
 	case errors.Is(err, auth.ErrLockedOut):
 		keypadError(w, http.StatusTooManyRequests, "Too many tries. Try again in 5 minutes.")
@@ -186,14 +173,6 @@ func (s *Server) handleUnlock(w http.ResponseWriter, r *http.Request) {
 		keypadError(w, http.StatusUnauthorized, msg)
 		return
 	case err != nil:
-		s.serverError(w, r, err)
-		return
-	}
-	how := lock.ByCode
-	if who != nil {
-		how = lock.ByPIN
-	}
-	if err := s.Lock.Unlock(r.Context(), hhOf(r), who, how); err != nil {
 		s.serverError(w, r, err)
 		return
 	}

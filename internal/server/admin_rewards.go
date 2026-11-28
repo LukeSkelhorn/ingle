@@ -196,7 +196,7 @@ func (s *Server) handleRewardCreate(w http.ResponseWriter, r *http.Request) {
 		s.renderReward(w, r, http.StatusOK, f, nil, suggestionFlash(e, "reward"))
 		return
 	}
-	_, err = s.Household.CreateReward(r.Context(), hhOf(r), actor(r).Person.ID, in)
+	_, err = s.board.CreateReward(r.Context(), s.ActorOf(r), in)
 	if errs, ok := validationErrors(err); ok {
 		s.renderReward(w, r, http.StatusUnprocessableEntity, f, errs, "")
 		return
@@ -227,11 +227,15 @@ func (s *Server) handleRewardUpdate(w http.ResponseWriter, r *http.Request) {
 		s.renderReward(w, r, http.StatusOK, f, nil, suggestionFlash(e, "reward"))
 		return
 	}
-	rw, err := s.Household.UpdateReward(r.Context(), hhOf(r), actor(r).Person.ID, cur.ID, in)
-	if errs, ok := validationErrors(err); ok {
-		s.renderReward(w, r, http.StatusUnprocessableEntity, f, errs, "")
+	if _, err := s.board.UpdateReward(r.Context(), s.ActorOf(r), cur.ID, in); err != nil {
+		if errs, ok := validationErrors(err); ok {
+			s.renderReward(w, r, http.StatusUnprocessableEntity, f, errs, "")
+			return
+		}
+		s.serverError(w, r, err)
 		return
 	}
+	rw, err := s.Household.Reward(r.Context(), hhOf(r), cur.ID)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -248,7 +252,7 @@ func (s *Server) handleRewardArchive(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Household.ArchiveReward(r.Context(), hhOf(r), actor(r).Person.ID, rw.ID); err != nil {
+	if err := s.board.ArchiveReward(r.Context(), s.ActorOf(r), rw.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -260,7 +264,7 @@ func (s *Server) handleRewardRestore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Household.RestoreReward(r.Context(), hhOf(r), actor(r).Person.ID, rw.ID); err != nil {
+	if err := s.board.RestoreReward(r.Context(), s.ActorOf(r), rw.ID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}

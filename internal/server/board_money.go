@@ -140,7 +140,7 @@ func (s *Server) handleMoneyCheck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	token, err := s.Auth.CheckMoneyPIN(r.Context(), identityFrom(r.Context()).Device, p.ID, r.PostFormValue("pin"), s.clientAddr(r))
+	token, err := s.board.CheckMoneyPIN(r.Context(), s.ActorOf(r), p.ID, r.PostFormValue("pin"))
 	switch {
 	case errors.Is(err, auth.ErrLockedOut):
 		keypadError(w, http.StatusTooManyRequests, "Too many tries. Try again in 5 minutes.")
@@ -252,7 +252,7 @@ func (s *Server) handleBankRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		setToast(w, toast{Message: msg, Error: true})
 	} else {
-		s.events.publish(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
+		s.board.Changed(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
 		setToast(w, toast{Message: "Asked. A grown-up will move it to your bank."})
 	}
 	s.renderMyMoney(w, r, p, token)
@@ -278,7 +278,7 @@ func (s *Server) handleBankCancel(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	default:
-		s.events.publish(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
+		s.board.Changed(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
 		setToast(w, toast{Message: "Cancelled. The money's yours to spend again."})
 	}
 	s.renderMyMoney(w, r, p, token)
@@ -289,8 +289,7 @@ func (s *Server) moneyAccess(r *http.Request, p dbq.Person) (token string, ok bo
 		return "", true
 	}
 	token = r.FormValue("t")
-	who, ok := s.Auth.MoneyToken(identityFrom(r.Context()).Device, token)
-	return token, ok && who == p.ID
+	return token, s.board.CanSeeMoney(r.Context(), s.ActorOf(r), p.ID, token)
 }
 
 // moneyAdult excludes displays: there each person types their own PIN, even with admin unlocked.

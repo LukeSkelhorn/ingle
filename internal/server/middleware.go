@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/store"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
@@ -20,7 +21,8 @@ const (
 const deviceCookieAge = 10 * 365 * 24 * time.Hour
 
 type (
-	ctxKey struct{}
+	ctxKey     struct{}
+	requestKey struct{}
 )
 
 // HouseholdOf returns the household r is for, or 0 when none is known.
@@ -107,7 +109,9 @@ func (s *Server) identify(next http.Handler) http.Handler {
 			}
 		}
 		ctx = withHousehold(context.WithValue(ctx, ctxKey{}, id), hh)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		r = r.WithContext(ctx)
+		// Deps.Restrict takes the request, and the board service only has its context.
+		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, requestKey{}, r)))
 	})
 }
 
@@ -247,4 +251,18 @@ func (s *Server) view(r *http.Request, title string, data any) view {
 
 func actor(r *http.Request) *auth.Session {
 	return identityFrom(r.Context()).Session
+}
+
+// ActorOf is who is acting on r, for the board service.
+func (s *Server) ActorOf(r *http.Request) board.Actor {
+	id := identityFrom(r.Context())
+	a := board.Actor{Addr: s.clientAddr(r), Client: boardClient(r.Header.Get(boardClientHeader))}
+	if id.Device != nil {
+		a.DeviceID = id.Device.ID
+	}
+	if id.Session != nil {
+		a.AdultID = id.Session.Person.ID
+		a.Session = id.Session.TokenHash
+	}
+	return a
 }

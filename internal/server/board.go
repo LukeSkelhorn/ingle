@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
 )
@@ -147,7 +148,7 @@ func (s *Server) handleClaim(w http.ResponseWriter, r *http.Request) {
 		s.boardFailed(w, r, "Choose who's doing it.")
 		return
 	}
-	if err := s.Chores.Claim(r.Context(), hhOf(r), id, *person); err != nil {
+	if err := s.board.Claim(r.Context(), s.ActorOf(r), id, *person); err != nil {
 		s.boardError(w, r, err)
 		return
 	}
@@ -159,37 +160,37 @@ func (s *Server) handleComplete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if person == nil {
-		occ, err := s.Store.Q.GetOccurrence(r.Context(), dbq.GetOccurrenceParams{HouseholdID: hhOf(r), ID: id})
-		if err != nil {
-			s.boardError(w, r, chores.ErrNotFound)
-			return
-		}
-		person = occ.AssigneeID
-		if person == nil {
-			person = occ.ClaimedBy
-		}
-		if person == nil {
-			s.boardFailed(w, r, "Choose who did it.")
-			return
-		}
+	var who int64
+	if person != nil {
+		who = *person
 	}
-	c, err := s.Chores.Complete(r.Context(), hhOf(r), id, *person)
+	d, err := s.board.Complete(r.Context(), s.ActorOf(r), id, who)
+	if errors.Is(err, board.ErrNoPerson) {
+		s.boardFailed(w, r, "Choose who did it.")
+		return
+	}
 	if err != nil {
 		s.boardError(w, r, err)
 		return
 	}
 	t := toast{
-		Message: "Nice one, " + s.personName(r, *person) + "!",
-		Undo:    "/board/completions/" + itoa(c.ID) + "/undo",
+		Message: "Nice one, " + nameOr(d.Person) + "!",
+		Undo:    "/board/completions/" + itoa(d.CompletionID) + "/undo",
 	}
-	if s.Chores.IsShared(r.Context(), hhOf(r), id) {
+	if d.Shared {
 		t.Message += " Done for everyone."
 	}
-	if c.Status == chores.StatusPending {
+	if d.Pending {
 		t.Message = "Done! A grown-up will check it."
 	}
 	s.boardDone(w, r, t)
+}
+
+func nameOr(p board.Person) string {
+	if p.Name == "" {
+		return "you"
+	}
+	return p.Name
 }
 
 func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
@@ -197,12 +198,7 @@ func (s *Server) handleRelease(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	occ, err := s.Store.Q.GetOccurrence(r.Context(), dbq.GetOccurrenceParams{HouseholdID: hhOf(r), ID: id})
-	if err != nil || occ.ClaimedBy == nil {
-		s.boardFailed(w, r, "That's not claimed any more.")
-		return
-	}
-	if err := s.Chores.Release(r.Context(), hhOf(r), id, *occ.ClaimedBy); err != nil {
+	if err := s.board.Release(r.Context(), s.ActorOf(r), id); err != nil {
 		s.boardError(w, r, err)
 		return
 	}
@@ -214,7 +210,7 @@ func (s *Server) handleUndo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Chores.Undo(r.Context(), hhOf(r), id); err != nil {
+	if err := s.board.Undo(r.Context(), s.ActorOf(r), id); err != nil {
 		s.boardError(w, r, err)
 		return
 	}
@@ -250,21 +246,17 @@ func (s *Server) handleReviewSheet(w http.ResponseWriter, r *http.Request) {
 	s.renderPartial(w, r, "review", reviewView{C: c})
 }
 
-const needAdult = "Ask a grown-up to unlock admin."
+const needAdult = board.NeedAdult
 
-func (s *Server) boardReview(fn func(ctx context.Context, hh, id, reviewerID int64) error, msg string) http.HandlerFunc {
+type reviewFunc func(ctx context.Context, a board.Actor, id int64) error
+
+func (s *Server) boardReview(fn reviewFunc, msg string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, _, ok := s.boardAction(w, r)
 		if !ok {
 			return
 		}
-		adult := boardAdult(r)
-		if adult == nil {
-			setToast(w, toast{Message: needAdult, Error: true})
-			s.renderBoard(w, r, http.StatusForbidden)
-			return
-		}
-		if err := fn(r.Context(), hhOf(r), id, adult.ID); err != nil {
+		if err := fn(r.Context(), s.ActorOf(r), id); err != nil {
 			s.boardError(w, r, err)
 			return
 		}
@@ -315,7 +307,6 @@ func asciiJSON(b []byte) string {
 }
 
 func (s *Server) boardDone(w http.ResponseWriter, r *http.Request, t toast) {
-	s.events.publish(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
 	setToast(w, t)
 	s.renderBoard(w, r, http.StatusOK)
 }
@@ -326,6 +317,12 @@ func (s *Server) boardFailed(w http.ResponseWriter, r *http.Request, msg string)
 }
 
 func (s *Server) boardError(w http.ResponseWriter, r *http.Request, err error) {
+	var re *board.RestrictedError
+	if !errors.As(err, &re) && (errors.Is(err, board.ErrForbidden) || errors.Is(err, board.ErrPINRequired)) {
+		setToast(w, toast{Message: needAdult, Error: true})
+		s.renderBoard(w, r, http.StatusForbidden)
+		return
+	}
 	if msg, ok := boardErrorText(err); ok {
 		s.boardFailed(w, r, msg)
 		return
@@ -333,43 +330,7 @@ func (s *Server) boardError(w http.ResponseWriter, r *http.Request, err error) {
 	s.serverError(w, r, err)
 }
 
-func boardErrorText(err error) (string, bool) {
-	switch {
-	case errors.Is(err, chores.ErrAlreadyClaimed):
-		return "Someone's already on that one.", true
-	case errors.Is(err, chores.ErrNotOpen):
-		return "That's already done.", true
-	case errors.Is(err, chores.ErrTooLate):
-		return "Too late for that one.", true
-	case errors.Is(err, chores.ErrNotMissed):
-		return "That one's not on the missed list any more.", true
-	case errors.Is(err, chores.ErrNotYours):
-		return "That's someone else's chore.", true
-	case errors.Is(err, chores.ErrNotClaimable):
-		return "That chore isn't up for grabs.", true
-	case errors.Is(err, chores.ErrNotClaimedByYou):
-		return "That's not claimed any more.", true
-	case errors.Is(err, chores.ErrTransferPending):
-		return "You've already asked. Wait for a grown-up.", true
-	case errors.Is(err, chores.ErrUndoExpired):
-		return "Too late to undo. Ask a grown-up.", true
-	case errors.Is(err, chores.ErrTooOld):
-		return "That was over a week ago, so it can't be reversed.", true
-	case errors.Is(err, chores.ErrNotCounted):
-		return "That's already not counted.", true
-	case errors.Is(err, chores.ErrNotPending):
-		return "Someone has already checked that one.", true
-	case errors.Is(err, chores.ErrNotAdult):
-		return needAdult, true
-	case errors.Is(err, chores.ErrNotChild):
-		return "Only a child's chore can be done for them.", true
-	case errors.Is(err, chores.ErrInsufficientBalance):
-		return "Not enough for that yet.", true
-	case errors.Is(err, chores.ErrNotFound):
-		return "That's gone.", true
-	}
-	return "", false
-}
+func boardErrorText(err error) (string, bool) { return board.Message(err) }
 
 func (s *Server) personName(r *http.Request, id int64) string {
 	p, err := s.Store.Q.GetPerson(r.Context(), dbq.GetPersonParams{HouseholdID: hhOf(r), ID: id})
@@ -452,18 +413,14 @@ func (s *Server) handleRewardClaim(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "who is claiming?", http.StatusBadRequest)
 		return
 	}
-	var approver *int64
-	if adult := boardAdult(r); adult != nil {
-		approver = &adult.ID
-	}
-	red, err := s.Chores.ClaimReward(r.Context(), hhOf(r), id, *person, approver)
+	c, err := s.board.ClaimReward(r.Context(), s.ActorOf(r), id, *person)
 	if err != nil {
 		s.boardError(w, r, err)
 		return
 	}
 	msg := "Asked a grown-up 🎁"
-	if red.Status == chores.StatusApproved {
-		msg = "Enjoy, " + s.personName(r, *person) + "! 🎁"
+	if c.Approved {
+		msg = "Enjoy, " + nameOr(c.Person) + "! 🎁"
 	}
 	s.boardDone(w, r, toast{Message: msg})
 }
@@ -478,16 +435,12 @@ func (s *Server) handleGoalSet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "which reward?", http.StatusBadRequest)
 		return
 	}
-	rw, err := s.Chores.SetGoal(r.Context(), hhOf(r), id, *rewardID)
+	rw, err := s.board.SetGoal(r.Context(), s.ActorOf(r), id, *rewardID)
 	if err != nil {
 		s.boardError(w, r, err)
 		return
 	}
-	emoji := rw.Emoji
-	if emoji == "" {
-		emoji = chores.DefaultGoalEmoji
-	}
-	s.boardDone(w, r, toast{Message: "Saving for " + rw.Title + " " + emoji})
+	s.boardDone(w, r, toast{Message: "Saving for " + rw.Title + " " + rw.Emoji})
 }
 
 func (s *Server) handleGoalClear(w http.ResponseWriter, r *http.Request) {
@@ -495,7 +448,7 @@ func (s *Server) handleGoalClear(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Chores.ClearGoal(r.Context(), hhOf(r), id); err != nil {
+	if err := s.board.ClearGoal(r.Context(), s.ActorOf(r), id); err != nil {
 		s.boardError(w, r, err)
 		return
 	}
@@ -533,7 +486,7 @@ func (s *Server) handleClaimCancel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.Chores.CancelRedemption(r.Context(), hhOf(r), id); err != nil {
+	if err := s.board.CancelRedemption(r.Context(), s.ActorOf(r), id); err != nil {
 		s.boardError(w, r, err)
 		return
 	}

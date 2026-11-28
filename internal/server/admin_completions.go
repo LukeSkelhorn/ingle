@@ -1,11 +1,12 @@
 package server
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 )
 
@@ -58,19 +59,18 @@ func (s *Server) renderCompletionsUndo(w http.ResponseWriter, r *http.Request, s
 	s.render(w, r, status, "admin_completions", v)
 }
 
-func (s *Server) adminReview(fn func(ctx context.Context, hh, id, reviewerID int64) error, msg string) http.HandlerFunc {
+func (s *Server) adminReview(fn reviewFunc, msg string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathID(r)
 		if !ok {
 			http.NotFound(w, r)
 			return
 		}
-		adult := boardAdult(r)
-		if adult == nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		if err := fn(r.Context(), hhOf(r), id, adult.ID); err != nil {
+		if err := fn(r.Context(), s.ActorOf(r), id); err != nil {
+			if errors.Is(err, board.ErrForbidden) || errors.Is(err, board.ErrPINRequired) {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
 			text, known := boardErrorText(err)
 			if !known {
 				s.serverError(w, r, err)

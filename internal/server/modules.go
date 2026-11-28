@@ -236,8 +236,8 @@ func (m rewardsModule) Routes(r module.Router) {
 	r.Admin("POST /admin/people/{id}/match", s.handleMatchSave)
 	r.Admin("POST /admin/people/{id}/match/remove", s.handleMatchRemove)
 	r.Viewer("GET /board/redemptions/{id}/review", s.handleClaimReviewSheet)
-	r.Viewer("POST /board/redemptions/{id}/approve", s.boardReview(s.Chores.ApproveRedemption, "Approved. Enjoy! 🎁"))
-	r.Viewer("POST /board/redemptions/{id}/decline", s.boardReview(s.Chores.DeclineRedemption, "Declined. Points are free again."))
+	r.Viewer("POST /board/redemptions/{id}/approve", s.boardReview(s.board.ApproveRedemption, "Approved. Enjoy! 🎁"))
+	r.Viewer("POST /board/redemptions/{id}/decline", s.boardReview(s.board.DeclineRedemption, "Declined. Points are free again."))
 	r.Viewer("POST /board/redemptions/{id}/cancel", s.handleClaimCancel)
 
 	r.Admin("GET /admin/rewards", s.handleRewards)
@@ -247,8 +247,8 @@ func (m rewardsModule) Routes(r module.Router) {
 	r.Admin("POST /admin/rewards/{id}", s.handleRewardUpdate)
 	r.Admin("POST /admin/rewards/{id}/archive", s.handleRewardArchive)
 	r.Admin("POST /admin/rewards/{id}/restore", s.handleRewardRestore)
-	r.Admin("POST /admin/rewards/claims/{id}/approve", s.adminReview(s.Chores.ApproveRedemption, "Reward approved."))
-	r.Admin("POST /admin/rewards/claims/{id}/decline", s.adminReview(s.Chores.DeclineRedemption, "Reward declined; the points are free again."))
+	r.Admin("POST /admin/rewards/claims/{id}/approve", s.adminReview(s.board.ApproveRedemption, "Reward approved."))
+	r.Admin("POST /admin/rewards/claims/{id}/decline", s.adminReview(s.board.DeclineRedemption, "Reward declined; the points are free again."))
 }
 
 type photosModule struct{ s *Server }
