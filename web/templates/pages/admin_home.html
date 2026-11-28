@@ -21,16 +21,16 @@
   {{if or .Data.NeedPeople .Data.NeedDisplay (and .Data.StaleBanks (moduleOn "money"))}}
   <ul class="nudges">
     {{if .Data.NeedPeople}}
-    <li><a href="/admin/people/new">👪 Add your family ›</a>
-      <small class="muted">so they each get a column on the board</small></li>
+    <li><a class="btn btn--primary" href="/admin/people/new">👪 Add your family</a>
+      <span class="muted">so they each get a column on the board</span></li>
     {{end}}
     {{if .Data.NeedDisplay}}
-    <li><a href="/admin/devices">📺 Set up the wall display ›</a>
-      <small class="muted">open Ingle on the wall tablet and make it a display</small></li>
+    <li><a class="btn btn--primary" href="/admin/devices">📺 Set up the wall display</a>
+      <span class="muted">open Ingle on the wall tablet and make it a display</span></li>
     {{end}}
     {{if moduleOn "money"}}{{range .Data.StaleBanks}}
-    <li><a href="/admin/people/{{.PersonID}}#bank-balance">🏦 Check {{.Name}}'s bank balance ›</a>
-      <small class="muted">updated {{updatedAgo .UpdatedAt}}</small></li>
+    <li><a class="btn" href="/admin/people/{{.PersonID}}#bank-balance">🏦 Check {{.Name}}'s bank balance</a>
+      <span class="muted">updated {{updatedAgo .UpdatedAt}}</span></li>
     {{end}}{{end}}
   </ul>
   {{end}}
