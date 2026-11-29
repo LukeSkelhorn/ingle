@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/store"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
@@ -59,13 +60,19 @@ type BankBalance struct {
 	UpdatedAt time.Time
 }
 
-// Interest is the interest someone earns: the rate in basis points, on what, and what it's paid so far.
+// Interest is the interest someone earns: the rate in basis points, on what, the most it pays
+// in a month (0 for no limit), and what it's paid so far. NextYearPoints and NextYearPence are about
+// what each balance becomes this time next year if they keep saving it; 0 when it's empty or earns no interest.
 type Interest struct {
-	RateBP      int64
-	Money       bool
-	Points      bool
-	PointsSoFar int64
-	PenceSoFar  int64
+	RateBP         int64
+	Money          bool
+	Points         bool
+	CapPoints      int64
+	CapPence       int64
+	PointsSoFar    int64
+	PenceSoFar     int64
+	NextYearPoints int64
+	NextYearPence  int64
 }
 
 const (
@@ -90,6 +97,12 @@ func newTransfer(t *dbq.TransferRequest) *Transfer {
 	}
 	return &Transfer{ID: t.ID, Pence: t.Pence, Status: t.Status, Reason: t.Reason, RequestedAt: time.Unix(t.RequestedAt, 0)}
 }
+
+// How long a token from CheckMoneyPIN lasts: MoneyTokenIdle after it was last used, and never more than MoneyTokenMax.
+const (
+	MoneyTokenIdle = auth.MoneyTokenTTL
+	MoneyTokenMax  = auth.MoneyTokenMax
+)
 
 // CheckMoneyPIN checks personID's own PIN on a display and returns a short-lived token for their My money.
 func (s *Service) CheckMoneyPIN(ctx context.Context, a Actor, personID int64, pin string) (string, error) {
@@ -185,7 +198,16 @@ func (s *Service) Money(ctx context.Context, a Actor, personID int64, token stri
 		if err != nil {
 			return Money{}, err
 		}
-		out.Interest = &Interest{RateBP: in.RateBP, Money: in.Money, Points: in.Points, PointsSoFar: points, PenceSoFar: pence}
+		out.Interest = &Interest{
+			RateBP: in.RateBP, Money: in.Money, Points: in.Points, CapPoints: in.CapPoints, CapPence: in.CapPence,
+			PointsSoFar: points, PenceSoFar: pence,
+		}
+		if in.Points && sum.Points > 0 {
+			out.Interest.NextYearPoints = chores.InterestAfter(sum.Points, in.RateBP, in.CapPoints, 12)
+		}
+		if in.Money && sum.Pence > 0 {
+			out.Interest.NextYearPence = chores.InterestAfter(sum.Pence, in.RateBP, in.CapPence, 12)
+		}
 	}
 	items, next, err := s.d.Chores.History(ctx, hh, personID, s.now().AddDate(0, 0, -moneyHistoryDays), 0)
 	if err != nil {

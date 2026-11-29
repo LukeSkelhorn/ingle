@@ -23,15 +23,17 @@ const (
 )
 
 // Person is someone in the household. Photo is an avatar name served at /avatars/{Photo}.
+// PictureCards is a child's chores showing as big picture cards on the board.
 type Person struct {
-	ID       int64
-	Name     string
-	Kind     string
-	Colour   string
-	Emoji    string
-	Photo    string
-	HasPIN   bool
-	Archived bool
+	ID           int64
+	Name         string
+	Kind         string
+	Colour       string
+	Emoji        string
+	Photo        string
+	HasPIN       bool
+	Archived     bool
+	PictureCards bool
 }
 
 // Board is the board for one board day.
@@ -60,10 +62,12 @@ type Column struct {
 }
 
 // Occurrence is one chore on the board. For is the person a shared chore's copy is for, With the others sharing it.
+// PictureEmoji leads it as a picture card, for someone with Person.PictureCards.
 type Occurrence struct {
 	ID           int64
 	Title        string
 	Emoji        string
+	PictureEmoji string
 	DueOn        string
 	DueTime      string
 	Points       int64
@@ -171,7 +175,7 @@ const adjustmentHistory = 30 * 24 * time.Hour
 func newPerson(p dbq.Person) Person {
 	out := Person{
 		ID: p.ID, Name: p.Name, Kind: p.Kind, Colour: p.Colour,
-		HasPIN: p.PinHash != nil, Archived: p.ArchivedAt != nil,
+		HasPIN: p.PinHash != nil, Archived: p.ArchivedAt != nil, PictureCards: p.PictureCards == 1,
 	}
 	switch kind, v := avatar.Parse(p.Avatar); kind {
 	case avatar.Emoji:
@@ -208,7 +212,7 @@ func newHoliday(h *chores.Holiday) *Holiday {
 
 func newOccurrence(c chores.Card) Occurrence {
 	o := Occurrence{
-		ID: c.OccurrenceID, Title: c.Title, Emoji: c.Emoji, DueOn: c.DueOn,
+		ID: c.OccurrenceID, Title: c.Title, Emoji: c.Emoji, PictureEmoji: c.PictureEmoji(), DueOn: c.DueOn,
 		Points: c.Points, Pence: c.Pence, AdultPoints: c.AdultPoints,
 		State: StateToDo, Pool: c.Pool, Claimed: c.Claimed, Shared: c.Shared, Overdue: c.Overdue,
 		OnTheDay: c.OnTheDay, Until: c.Until, Flex: c.Flex, LastChance: c.LastChance,

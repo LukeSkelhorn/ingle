@@ -3,16 +3,19 @@ package board_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
+	"github.com/lukeskelhorn/ingle/internal/calendar"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/household"
 	"github.com/lukeskelhorn/ingle/internal/locale"
 	"github.com/lukeskelhorn/ingle/internal/lock"
+	"github.com/lukeskelhorn/ingle/internal/module"
 	"github.com/lukeskelhorn/ingle/internal/settings"
 	"github.com/lukeskelhorn/ingle/internal/store"
 	"github.com/lukeskelhorn/ingle/internal/store/storetest"
@@ -23,6 +26,12 @@ type fixture struct {
 	ctx      context.Context
 	svc      *board.Service
 	auth     *auth.Service
+	st       *store.Store
+	set      *settings.Service
+	chores   *chores.Service
+	people   *household.Service
+	mods     *module.Service
+	cal      *calendar.Service
 	readOnly bool
 	refuse   string
 	mum      board.Person
@@ -58,9 +67,14 @@ func newFixture(t *testing.T) *fixture {
 	lk := lock.New(st, set, au.EndDisplaySessions)
 	lk.SetClock(clock)
 
-	f := &fixture{t: t, ctx: ctx, auth: au}
+	mods := testModules(st)
+	ch.SetModules(mods.EnabledWith)
+	cal := calendar.New(st, set.Location, nil, slog.New(slog.DiscardHandler))
+
+	f := &fixture{t: t, ctx: ctx, auth: au, st: st, set: set, chores: ch, people: hh, mods: mods, cal: cal}
 	f.svc = board.New(board.Deps{
 		Store: st, Settings: set, Chores: ch, Household: hh, Auth: au, Lock: lk, Locale: uk,
+		Modules: mods, Calendars: cal,
 		ReadOnly: func(context.Context, int64) (string, bool) { return "Paused for now.", f.readOnly },
 		Restrict: func(context.Context, string, int64) string { return f.refuse },
 	})

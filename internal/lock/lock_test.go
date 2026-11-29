@@ -61,7 +61,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, st: st, set: set, hh: h.ID, mum: mum.ID, now: time.Date(2026, 10, 23, 8, 0, 0, 0, london)}
 	f.svc = New(st, set, func(context.Context, int64) error { f.ended++; return nil })
 	f.svc.SetClock(f.clock)
-	f.svc.OnChange(func(int64) { f.changes++ })
+	f.svc.OnChange(func(context.Context, int64) { f.changes++ })
 	return f
 }
 

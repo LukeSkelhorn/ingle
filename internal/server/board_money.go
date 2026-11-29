@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/household"
@@ -61,7 +62,7 @@ func (s *Server) newMoneyInterest(in chores.Interest, sum chores.Summary, soFarP
 	return mi
 }
 
-const minTransfer = 50
+const minTransfer = board.MinTransfer
 
 const declinedShown = 7 * 24 * time.Hour
 
@@ -240,20 +241,22 @@ func (s *Server) handleBankRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pence, err := strconv.ParseInt(r.PostFormValue("pence"), 10, 64)
-	if err != nil || pence < minTransfer || pence%minTransfer != 0 {
+	if err != nil {
 		http.Error(w, "bad amount", http.StatusBadRequest)
 		return
 	}
-	if _, err := s.Chores.RequestTransfer(r.Context(), hhOf(r), p.ID, pence); err != nil {
-		msg, known := boardErrorText(err)
-		if !known {
-			s.serverError(w, r, err)
-			return
-		}
-		setToast(w, toast{Message: msg, Error: true})
-	} else {
-		s.board.Changed(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
+	_, err = s.board.RequestTransfer(r.Context(), s.ActorOf(r), p.ID, token, pence)
+	switch msg, known := boardErrorText(err); {
+	case errors.Is(err, board.ErrBadAmount):
+		http.Error(w, "bad amount", http.StatusBadRequest)
+		return
+	case err == nil:
 		setToast(w, toast{Message: "Asked. A grown-up will move it to your bank."})
+	case known:
+		setToast(w, toast{Message: msg, Error: true})
+	default:
+		s.serverError(w, r, err)
+		return
 	}
 	s.renderMyMoney(w, r, p, token)
 }
@@ -268,17 +271,16 @@ func (s *Server) handleBankCancel(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	switch err := s.Chores.CancelTransfer(r.Context(), hhOf(r), p.ID, id); {
-	case errors.Is(err, chores.ErrNotFound):
+	switch err := s.board.CancelTransfer(r.Context(), s.ActorOf(r), p.ID, token, id); {
+	case errors.Is(err, board.ErrNotFound):
 		http.NotFound(w, r)
 		return
-	case errors.Is(err, chores.ErrNotPending):
+	case errors.Is(err, board.ErrNotPending):
 		setToast(w, toast{Message: "A grown-up has already decided.", Error: true})
 	case err != nil:
 		s.serverError(w, r, err)
 		return
 	default:
-		s.board.Changed(hhOf(r), boardClient(r.Header.Get(boardClientHeader)))
 		setToast(w, toast{Message: "Cancelled. The money's yours to spend again."})
 	}
 	s.renderMyMoney(w, r, p, token)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/lukeskelhorn/ingle/app/board"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/valid"
 )
@@ -49,12 +50,7 @@ func (s *Server) handleBankApprove(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	adult := boardAdult(r)
-	if adult == nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	if err := s.Chores.ApproveTransfer(r.Context(), hhOf(r), id, adult.ID); err != nil {
+	if err := s.board.ApproveTransfer(r.Context(), s.ActorOf(r), id); err != nil {
 		s.bankFailed(w, r, err, bankPage{})
 		return
 	}
@@ -71,13 +67,8 @@ func (s *Server) handleBankDecline(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	adult := boardAdult(r)
-	if adult == nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
 	reason := r.PostFormValue("reason")
-	if err := s.Chores.DeclineTransfer(r.Context(), hhOf(r), id, adult.ID, reason); err != nil {
+	if err := s.board.DeclineTransfer(r.Context(), s.ActorOf(r), id, reason); err != nil {
 		s.bankFailed(w, r, err, bankPage{Declining: id, Reason: reason})
 		return
 	}
@@ -96,6 +87,8 @@ func (s *Server) bankFailed(w http.ResponseWriter, r *http.Request, err error, p
 		s.renderBank(w, r, http.StatusConflict, bankPage{}, nil, "That's already been decided.")
 	case errors.Is(err, chores.ErrNotAdult):
 		s.renderBank(w, r, http.StatusForbidden, bankPage{}, nil, "Only adults can do that.")
+	case errors.Is(err, board.ErrPINRequired), errors.Is(err, board.ErrForbidden):
+		http.Error(w, "forbidden", http.StatusForbidden)
 	default:
 		s.serverError(w, r, err)
 	}

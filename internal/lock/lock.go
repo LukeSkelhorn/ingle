@@ -47,7 +47,7 @@ type Service struct {
 	set         *settings.Service
 	endSessions EndSessions
 	now         func() time.Time
-	onChange    func(householdID int64)
+	onChange    func(ctx context.Context, householdID int64)
 
 	mu         sync.Mutex
 	cache      map[int64]State
@@ -58,7 +58,7 @@ type Service struct {
 // New returns a lock Service.
 func New(st *store.Store, set *settings.Service, end EndSessions) *Service {
 	return &Service{
-		st: st, set: set, endSessions: end, now: time.Now, onChange: func(int64) {},
+		st: st, set: set, endSessions: end, now: time.Now, onChange: func(context.Context, int64) {},
 		cache: map[int64]State{}, lastActive: map[int64]time.Time{}, started: time.Now(),
 	}
 }
@@ -71,8 +71,8 @@ func (s *Service) SetClock(now func() time.Time) {
 	s.started = now()
 }
 
-// OnChange registers fn to be called after every lock and unlock.
-func (s *Service) OnChange(fn func(householdID int64)) { s.onChange = fn }
+// OnChange registers fn to be called after every lock and unlock, with the context of the call that made it.
+func (s *Service) OnChange(fn func(ctx context.Context, householdID int64)) { s.onChange = fn }
 
 // State returns the household's lock state.
 func (s *Service) State(ctx context.Context, householdID int64) (State, error) {
@@ -190,7 +190,7 @@ func (s *Service) change(ctx context.Context, householdID int64, edit func(*dbq.
 			return fmt.Errorf("end display sessions: %w", err)
 		}
 	}
-	s.onChange(householdID)
+	s.onChange(ctx, householdID)
 	return nil
 }
 

@@ -6,6 +6,10 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+### Added
+
+- **For developers: more of the board in `app/board`.** `Service.Household` gives the household's name, time zone, currency, clock and date format, board day, screensaver and calendar timings, and which modules are on, with what each needs. `Service.Upcoming` gives the calendar events between two times, in their person's colour, and `Service.Countdowns` the countdowns and birthdays still to come, each refused with `ErrModuleOff` when its module is off and with `ErrLocked` on a locked display. `Person.PictureCards` says whose chores show as picture cards, and `Occurrence.PictureEmoji` what leads each card. `RequestTransfer`, `CancelTransfer`, `ApproveTransfer` and `DeclineTransfer` ask for, withdraw and decide bank requests, as My money and Admin › Bank now do. `Interest` has the monthly caps and what each balance becomes this time next year, and `MoneyTokenIdle` and `MoneyTokenMax` say how long a My money token lasts. Locking or unlocking the displays no longer signals `Subscription.Lock` for the client that did it, as board changes already don't. Nothing changes for people running Ingle.
+
 ## [v0.5.1] - 2026-11-29
 
 ### Added

@@ -56,7 +56,7 @@ func (s *Service) Lock(ctx context.Context, a Actor) error {
 			return ErrNoUnlock
 		}
 	}
-	return s.d.Lock.Lock(ctx, hh, by, reason)
+	return s.d.Lock.Lock(fromClient(ctx, a), hh, by, reason)
 }
 
 // UnlockByPhone unlocks the displays for an adult on their own device. Admin on the displays stays locked.
@@ -71,7 +71,7 @@ func (s *Service) UnlockByPhone(ctx context.Context, a Actor) error {
 	if a.IsDisplay() || !a.IsAdult() {
 		return ErrForbidden
 	}
-	return s.d.Lock.Unlock(ctx, hh, &a.AdultID, lock.ByPhone)
+	return s.d.Lock.Unlock(fromClient(ctx, a), hh, &a.AdultID, lock.ByPhone)
 }
 
 // UnlockDisplay unlocks the displays from a display, with personID's PIN when byPIN, or else
@@ -99,5 +99,5 @@ func (s *Service) UnlockDisplay(ctx context.Context, a Actor, personID int64, by
 	if err != nil {
 		return err
 	}
-	return s.d.Lock.Unlock(ctx, hh, who, how)
+	return s.d.Lock.Unlock(fromClient(ctx, a), hh, who, how)
 }

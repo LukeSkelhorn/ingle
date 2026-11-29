@@ -120,7 +120,7 @@ func New(d Deps) (*Server, error) {
 	}
 	s.board = board.New(board.Deps{
 		Store: d.Store, Settings: d.Settings, Chores: d.Chores, Household: d.Household,
-		Auth: d.Auth, Lock: d.Lock, Modules: s.Modules, Locale: d.Locale,
+		Auth: d.Auth, Lock: d.Lock, Modules: s.Modules, Calendars: d.Calendars, Locale: d.Locale,
 		ReadOnly: func(ctx context.Context, hh int64) (string, bool) {
 			st := s.state(ctx, hh)
 			return st.Notice, st.ReadOnly

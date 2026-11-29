@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lukeskelhorn/ingle/internal/auth"
+	"github.com/lukeskelhorn/ingle/internal/calendar"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/household"
 	"github.com/lukeskelhorn/ingle/internal/locale"
@@ -31,6 +32,7 @@ type Deps struct {
 	Auth           *auth.Service
 	Lock           *lock.Service
 	Modules        *module.Service
+	Calendars      *calendar.Service
 	Locale         locale.Locale
 	ReadOnly       func(ctx context.Context, hh int64) (notice string, readOnly bool)
 	Restrict       func(ctx context.Context, action string, target int64) (reason string)
@@ -49,7 +51,7 @@ type Service struct {
 func New(d Deps) *Service {
 	s := &Service{d: d, now: time.Now, events: newHub(), locks: newHub()}
 	if d.Lock != nil {
-		d.Lock.OnChange(s.LockChanged)
+		d.Lock.OnChange(s.lockChanged)
 	}
 	return s
 }

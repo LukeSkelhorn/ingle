@@ -108,6 +108,8 @@ func Message(err error) (string, bool) {
 		return "That's not claimed any more.", true
 	case errors.Is(err, ErrTransferPending):
 		return "You've already asked. Wait for a grown-up.", true
+	case errors.Is(err, ErrBadAmount):
+		return "Choose an amount to move.", true
 	case errors.Is(err, ErrUndoExpired):
 		return "Too late to undo. Ask a grown-up.", true
 	case errors.Is(err, ErrTooOld):
