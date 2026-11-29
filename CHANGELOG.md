@@ -6,7 +6,7 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
-## [v0.5.1] - 2026-11-28
+## [v0.5.1] - 2026-11-29
 
 ### Added
 
