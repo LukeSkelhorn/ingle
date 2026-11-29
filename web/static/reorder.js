@@ -59,30 +59,39 @@
       if (h) h.hidden = false;
     });
 
+    var drag = null;
+
+    // Moving the row's node drops pointer capture, so the drag listens on the document instead.
     list.addEventListener("pointerdown", function (e) {
       var h = e.target.closest(".order__handle");
-      if (!h || e.button !== 0) return;
-      var li = h.closest("li"), before = order();
+      if (!h || e.button !== 0 || drag) return;
       e.preventDefault();
-      h.setPointerCapture(e.pointerId);
-      li.classList.add("is-dragging");
-      function move(ev) {
-        var over = document.elementFromPoint(ev.clientX, ev.clientY);
-        var to = over && over.closest("li");
-        if (!to || to === li || to.parentNode !== list || !to.dataset.id) return;
-        var r = to.getBoundingClientRect();
-        list.insertBefore(li, ev.clientY < r.top + r.height / 2 ? to : to.nextSibling);
-      }
-      function end() {
-        h.removeEventListener("pointermove", move);
-        h.removeEventListener("pointerup", end);
-        h.removeEventListener("pointercancel", end);
-        li.classList.remove("is-dragging");
-        if (order() !== before) save(li);
-      }
-      h.addEventListener("pointermove", move);
-      h.addEventListener("pointerup", end);
-      h.addEventListener("pointercancel", end);
+      drag = { li: h.closest("li"), id: e.pointerId, before: order() };
+      drag.li.classList.add("is-dragging");
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", end);
+      document.addEventListener("pointercancel", end);
     });
+
+    function move(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      e.preventDefault();
+      var over = document.elementFromPoint(e.clientX, e.clientY);
+      var to = over && over.closest("li");
+      if (!to || to === drag.li || to.parentNode !== list || !to.dataset.id) return;
+      var r = to.getBoundingClientRect();
+      list.insertBefore(drag.li, e.clientY < r.top + r.height / 2 ? to : to.nextSibling);
+    }
+
+    function end(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      var d = drag;
+      drag = null;
+      d.li.classList.remove("is-dragging");
+      if (order() !== d.before) save(d.li);
+    }
   });
 })();
