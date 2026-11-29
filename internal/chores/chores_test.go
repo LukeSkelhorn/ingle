@@ -92,8 +92,12 @@ func (f *fixture) chore(title string, o choreOpts) dbq.Chore {
 	if o.approval {
 		approval = 1
 	}
+	last, err := f.st.Q.NextChoreSortOrder(f.t.Context(), f.hh)
+	if err != nil {
+		f.t.Fatal(err)
+	}
 	c, err := f.st.Q.CreateChore(f.t.Context(), dbq.CreateChoreParams{
-		HouseholdID: f.hh, Title: title, Mode: mode, AssigneeID: o.assignee, Rrule: o.rrule,
+		SortOrder: last, HouseholdID: f.hh, Title: title, Mode: mode, AssigneeID: o.assignee, Rrule: o.rrule,
 		StartsOn: o.startsOn, DueTimes: deref(o.dueTime), ShowBefore: o.showBefore, Points: o.points, Pence: o.pence, RequiresApproval: approval,
 		CreatedAt: 1, UpdatedAt: 1,
 	})

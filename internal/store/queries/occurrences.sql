@@ -11,14 +11,14 @@ SELECT
     o.id, o.chore_id, o.due_on, o.available_from, o.assignee_id, o.claimed_by, o.claimed_at, o.status,
     o.due_time, o.for_person, c.show_before,
     c.title, c.emoji, c.description, c.mode, c.points, c.pence, c.adult_points, c.requires_approval,
-    c.rrule, c.starts_on, c.day_mode, c.on_the_day
+    c.rrule, c.starts_on, c.day_mode, c.on_the_day, c.sort_order
 FROM chore_occurrences o
 JOIN chores c ON c.id = o.chore_id
 WHERE o.household_id = sqlc.arg(household_id)
   AND o.due_on >= sqlc.arg(from_date)
   AND (o.due_on <= sqlc.arg(to_date) OR o.available_from <= sqlc.arg(to_date))
   AND c.archived_at IS NULL
-ORDER BY o.due_on, o.due_time = '', o.due_time, c.title;
+ORDER BY o.due_on, o.due_time = '', o.due_time, c.sort_order, c.id;
 
 -- name: ClaimOccurrence :execrows
 UPDATE chore_occurrences

@@ -243,6 +243,7 @@ func (m rewardsModule) Routes(r module.Router) {
 	r.Admin("GET /admin/rewards", s.handleRewards)
 	r.Admin("GET /admin/rewards/new", s.handleRewardNew)
 	r.Admin("POST /admin/rewards", s.handleRewardCreate)
+	r.Admin("POST /admin/rewards/order", s.handleRewardsOrder)
 	r.Admin("GET /admin/rewards/{id}", s.handleRewardEdit)
 	r.Admin("POST /admin/rewards/{id}", s.handleRewardUpdate)
 	r.Admin("POST /admin/rewards/{id}/archive", s.handleRewardArchive)

@@ -631,6 +631,22 @@ input, select, textarea { -webkit-user-select: text; user-select: text; }
 .list__item { display: flex; align-items: center; }
 .list__item > .list__row { flex: 1 1 auto; }
 .list__balance { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.order { display: flex; flex: none; gap: 2px; margin-right: 8px; }
+.order form { margin: 0; }
+.order__btn {
+  display: grid; place-items: center; width: 40px; height: 44px; border: 0; border-radius: 10px;
+  background: none; color: var(--muted); font: inherit; font-size: 1.1rem; cursor: pointer;
+}
+.order__btn:hover:not(:disabled) { background: var(--line); color: var(--fg); }
+.order__btn:focus-visible { outline: 2px solid var(--accent); }
+.order__btn:disabled { opacity: 0.3; cursor: default; }
+.order__handle {
+  display: grid; place-items: center; flex: none; width: 32px; height: 44px; margin-left: 4px; margin-right: -12px;
+  color: var(--muted); font-size: 1.2rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.order__handle[hidden] { display: none; }
+.list__item.is-dragging { background: var(--line); }
+.list__item.is-dragging, .list__item.is-dragging .order__handle { cursor: grabbing; }
 .menu { position: relative; flex: none; margin-right: 8px; }
 .menu__btn {
   list-style: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;

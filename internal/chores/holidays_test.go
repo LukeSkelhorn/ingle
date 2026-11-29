@@ -104,7 +104,7 @@ func TestHolidayForOnePerson(t *testing.T) {
 		t.Fatalf("Holiday = %+v, want nil (only Alfie's away)", b.Holiday)
 	}
 	got := titles(b.column("Isla").Cards)
-	want := []string{"Dishes@2026-11-04", "Teeth@2026-11-04", "Walk dog@2026-11-04"}
+	want := []string{"Teeth@2026-11-04", "Dishes@2026-11-04", "Walk dog@2026-11-04"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Isla = %v, want %v", got, want)
 	}
@@ -120,7 +120,7 @@ func TestHolidayForOnePerson(t *testing.T) {
 	if err := f.svc.RemoveHoliday(ctx, f.hh, f.adult.ID, isla, f.day("2026-11-02")); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := titles(f.boardAt("2026-11-05").column("Isla").Cards), []string{"Dishes@2026-11-05", "Teeth@2026-11-05", "Walk dog@2026-11-05"}; !slices.Equal(got, want) {
+	if got, want := titles(f.boardAt("2026-11-05").column("Isla").Cards), []string{"Teeth@2026-11-05", "Dishes@2026-11-05", "Walk dog@2026-11-05"}; !slices.Equal(got, want) {
 		t.Fatalf("Isla after removing her holiday = %v, want %v", got, want)
 	}
 }

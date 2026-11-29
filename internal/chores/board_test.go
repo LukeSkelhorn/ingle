@@ -98,10 +98,10 @@ func TestBoardPoolClaimAndDone(t *testing.T) {
 	f.chore("Mine", choreOpts{assignee: &f.kid2.ID, startsOn: "2026-11-02", points: 1})
 
 	b := f.boardAt("2026-11-02")
-	if got := titles(b.Pool); !slices.Equal(got, []string{"Car@2026-11-02", "Hoover@2026-11-02"}) {
+	if got := titles(b.Pool); !slices.Equal(got, []string{"Hoover@2026-11-02", "Car@2026-11-02"}) {
 		t.Fatalf("pool = %v", got)
 	}
-	car, hoover := b.Pool[0], b.Pool[1]
+	hoover, car := b.Pool[0], b.Pool[1]
 
 	if err := f.svc.Claim(ctx, f.hh, hoover.OccurrenceID, f.kid.ID); err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestBoardOrderingAndPending(t *testing.T) {
 	}
 
 	col := f.boardAt("2026-11-02").column("Alfie")
-	want := []string{"Morning", "Evening", "Apple", "Zebra", "Checked"}
+	want := []string{"Morning", "Evening", "Zebra", "Apple", "Checked"}
 	var got []string
 	for _, c := range col.Cards {
 		got = append(got, c.Title)

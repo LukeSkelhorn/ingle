@@ -72,6 +72,7 @@ type Card struct {
 	For          int64
 	With         []dbq.Person
 	SortOn       string
+	SortOrder    int64
 	OnTheDay     bool
 	Until        string
 }
@@ -248,6 +249,7 @@ func (s *Service) Board(ctx context.Context, householdID int64, boardDay time.Ti
 			Overdue:      r.DueOn < today && !done,
 			Done:         done,
 			SortOn:       min(r.DueOn, today),
+			SortOrder:    r.SortOrder,
 			OnTheDay:     onTheDay,
 		}
 		if onTheDay && dueTime != nil {
@@ -350,7 +352,7 @@ func compareCards(a, b Card) int {
 			return d
 		}
 	}
-	return cmp.Compare(a.Title, b.Title)
+	return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), cmp.Compare(a.Title, b.Title))
 }
 
 // Undo reverses a board tap within UndoWindow, if no adult has reviewed it.

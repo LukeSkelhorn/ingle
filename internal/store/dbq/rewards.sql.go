@@ -103,9 +103,9 @@ func (q *Queries) CreateRedemption(ctx context.Context, arg CreateRedemptionPara
 }
 
 const createReward = `-- name: CreateReward :one
-INSERT INTO rewards (household_id, title, emoji, description, cost_points, cost_pence, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-RETURNING id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone
+INSERT INTO rewards (household_id, title, emoji, description, cost_points, cost_pence, created_at, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order
 `
 
 type CreateRewardParams struct {
@@ -116,6 +116,7 @@ type CreateRewardParams struct {
 	CostPoints  int64  `json:"cost_points"`
 	CostPence   int64  `json:"cost_pence"`
 	CreatedAt   int64  `json:"created_at"`
+	SortOrder   int64  `json:"sort_order"`
 }
 
 func (q *Queries) CreateReward(ctx context.Context, arg CreateRewardParams) (Reward, error) {
@@ -127,6 +128,7 @@ func (q *Queries) CreateReward(ctx context.Context, arg CreateRewardParams) (Rew
 		arg.CostPoints,
 		arg.CostPence,
 		arg.CreatedAt,
+		arg.SortOrder,
 	)
 	var i Reward
 	err := row.Scan(
@@ -140,6 +142,7 @@ func (q *Queries) CreateReward(ctx context.Context, arg CreateRewardParams) (Rew
 		&i.CreatedAt,
 		&i.Emoji,
 		&i.Everyone,
+		&i.SortOrder,
 	)
 	return i, err
 }
@@ -237,7 +240,7 @@ func (q *Queries) GetRedemptionDetail(ctx context.Context, arg GetRedemptionDeta
 }
 
 const getReward = `-- name: GetReward :one
-SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone FROM rewards WHERE household_id = ? AND id = ?
+SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order FROM rewards WHERE household_id = ? AND id = ?
 `
 
 type GetRewardParams struct {
@@ -259,6 +262,7 @@ func (q *Queries) GetReward(ctx context.Context, arg GetRewardParams) (Reward, e
 		&i.CreatedAt,
 		&i.Emoji,
 		&i.Everyone,
+		&i.SortOrder,
 	)
 	return i, err
 }
@@ -347,7 +351,7 @@ func (q *Queries) HeldForPerson(ctx context.Context, arg HeldForPersonParams) (H
 }
 
 const listArchivedRewards = `-- name: ListArchivedRewards :many
-SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone FROM rewards
+SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order FROM rewards
 WHERE household_id = ? AND archived_at IS NOT NULL
 ORDER BY title
 `
@@ -372,6 +376,7 @@ func (q *Queries) ListArchivedRewards(ctx context.Context, householdID int64) ([
 			&i.CreatedAt,
 			&i.Emoji,
 			&i.Everyone,
+			&i.SortOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -674,9 +679,9 @@ func (q *Queries) ListRewardPeople(ctx context.Context, householdID int64) ([]Li
 }
 
 const listRewards = `-- name: ListRewards :many
-SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone FROM rewards
+SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order FROM rewards
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY cost_points, cost_pence, title
+ORDER BY sort_order, id
 `
 
 func (q *Queries) ListRewards(ctx context.Context, householdID int64) ([]Reward, error) {
@@ -699,6 +704,7 @@ func (q *Queries) ListRewards(ctx context.Context, householdID int64) ([]Reward,
 			&i.CreatedAt,
 			&i.Emoji,
 			&i.Everyone,
+			&i.SortOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -714,14 +720,14 @@ func (q *Queries) ListRewards(ctx context.Context, householdID int64) ([]Reward,
 }
 
 const listRewardsForPerson = `-- name: ListRewardsForPerson :many
-SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone FROM rewards r
+SELECT id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order FROM rewards r
 WHERE r.household_id = ?1 AND r.archived_at IS NULL
   AND (r.everyone = 1 OR EXISTS (
       SELECT 1 FROM reward_people rp WHERE rp.reward_id = r.id AND rp.person_id = ?2))
   AND (r.cost_pence = 0 OR NOT EXISTS (
       SELECT 1 FROM people p
       WHERE p.household_id = r.household_id AND p.id = ?2 AND p.kind = 'adult'))
-ORDER BY r.cost_points, r.cost_pence, r.title
+ORDER BY r.sort_order, r.id
 `
 
 type ListRewardsForPersonParams struct {
@@ -749,6 +755,7 @@ func (q *Queries) ListRewardsForPerson(ctx context.Context, arg ListRewardsForPe
 			&i.CreatedAt,
 			&i.Emoji,
 			&i.Everyone,
+			&i.SortOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -761,6 +768,17 @@ func (q *Queries) ListRewardsForPerson(ctx context.Context, arg ListRewardsForPe
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextRewardSortOrder = `-- name: NextRewardSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM rewards WHERE household_id = ?
+`
+
+func (q *Queries) NextRewardSortOrder(ctx context.Context, householdID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextRewardSortOrder, householdID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const reviewRedemption = `-- name: ReviewRedemption :execrows
@@ -829,24 +847,40 @@ func (q *Queries) SetRewardEveryone(ctx context.Context, arg SetRewardEveryonePa
 	return err
 }
 
+const setRewardSortOrder = `-- name: SetRewardSortOrder :exec
+UPDATE rewards SET sort_order = ? WHERE household_id = ? AND id = ?
+`
+
+type SetRewardSortOrderParams struct {
+	SortOrder   int64 `json:"sort_order"`
+	HouseholdID int64 `json:"household_id"`
+	ID          int64 `json:"id"`
+}
+
+func (q *Queries) SetRewardSortOrder(ctx context.Context, arg SetRewardSortOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setRewardSortOrder, arg.SortOrder, arg.HouseholdID, arg.ID)
+	return err
+}
+
 const unarchiveReward = `-- name: UnarchiveReward :exec
-UPDATE rewards SET archived_at = NULL WHERE household_id = ? AND id = ?
+UPDATE rewards SET archived_at = NULL, sort_order = ? WHERE household_id = ? AND id = ?
 `
 
 type UnarchiveRewardParams struct {
+	SortOrder   int64 `json:"sort_order"`
 	HouseholdID int64 `json:"household_id"`
 	ID          int64 `json:"id"`
 }
 
 func (q *Queries) UnarchiveReward(ctx context.Context, arg UnarchiveRewardParams) error {
-	_, err := q.db.ExecContext(ctx, unarchiveReward, arg.HouseholdID, arg.ID)
+	_, err := q.db.ExecContext(ctx, unarchiveReward, arg.SortOrder, arg.HouseholdID, arg.ID)
 	return err
 }
 
 const updateReward = `-- name: UpdateReward :one
 UPDATE rewards SET title = ?, emoji = ?, description = ?, cost_points = ?, cost_pence = ?
 WHERE household_id = ? AND id = ?
-RETURNING id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone
+RETURNING id, household_id, title, description, cost_points, cost_pence, archived_at, created_at, emoji, everyone, sort_order
 `
 
 type UpdateRewardParams struct {
@@ -881,6 +915,7 @@ func (q *Queries) UpdateReward(ctx context.Context, arg UpdateRewardParams) (Rew
 		&i.CreatedAt,
 		&i.Emoji,
 		&i.Everyone,
+		&i.SortOrder,
 	)
 	return i, err
 }

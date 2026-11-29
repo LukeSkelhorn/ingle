@@ -15,6 +15,7 @@ import (
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/avatar"
 	"github.com/lukeskelhorn/ingle/internal/emoji"
+	"github.com/lukeskelhorn/ingle/internal/order"
 	"github.com/lukeskelhorn/ingle/internal/store"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
 	"github.com/lukeskelhorn/ingle/internal/valid"
@@ -49,7 +50,6 @@ type PersonInput struct {
 	Kind         string
 	Colour       string
 	Avatar       *string
-	SortOrder    int64
 	PictureCards bool
 }
 
@@ -174,7 +174,6 @@ type NewHouseholdInput struct {
 // CreateHousehold makes a household, its settings and its first adult; invalid input is a valid.Errors.
 func (s *Service) CreateHousehold(ctx context.Context, in NewHouseholdInput) (dbq.Household, dbq.Person, error) {
 	in.Person.Kind = KindAdult
-	in.Person.SortOrder = 0
 	in.Person.Avatar = nil
 	errs := validatePerson(in.Person)
 	if e := strings.TrimSpace(in.Emoji); e != "" {
@@ -294,7 +293,7 @@ func (s *Service) UpdatePerson(ctx context.Context, householdID, actorID, id int
 		}
 		p, err = q.UpdatePerson(ctx, dbq.UpdatePersonParams{
 			Name: strings.TrimSpace(in.Name), Kind: in.Kind, Colour: strings.ToUpper(in.Colour),
-			Avatar: in.Avatar, SortOrder: in.SortOrder, PictureCards: pictureCards(in), HouseholdID: householdID, ID: id,
+			Avatar: in.Avatar, PictureCards: pictureCards(in), HouseholdID: householdID, ID: id,
 		})
 		if err != nil {
 			return uniqueErr(err)
@@ -348,13 +347,39 @@ func (s *Service) ArchivePerson(ctx context.Context, householdID, actorID, id in
 func (s *Service) RestorePerson(ctx context.Context, householdID, actorID, id int64) error {
 	now := s.now()
 	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
-		if _, err := q.GetPerson(ctx, dbq.GetPersonParams{HouseholdID: householdID, ID: id}); err != nil {
+		p, err := q.GetPerson(ctx, dbq.GetPersonParams{HouseholdID: householdID, ID: id})
+		if err != nil {
 			return notFound(err)
 		}
-		if err := q.UnarchivePerson(ctx, dbq.UnarchivePersonParams{HouseholdID: householdID, ID: id}); err != nil {
+		if p.ArchivedAt == nil {
+			return nil
+		}
+		last, err := q.NextPersonSortOrder(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("next sort order: %w", err)
+		}
+		if err := q.UnarchivePerson(ctx, dbq.UnarchivePersonParams{SortOrder: last, HouseholdID: householdID, ID: id}); err != nil {
 			return fmt.Errorf("restore person: %w", err)
 		}
 		return log(ctx, q, householdID, actorID, "person.restored", "person", id, now)
+	})
+}
+
+// ReorderPeople puts the active people with these ids in this order, in the places they hold now.
+// An id that isn't an active person of the household is ErrNotFound.
+func (s *Service) ReorderPeople(ctx context.Context, householdID int64, ids []int64) error {
+	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
+		people, err := q.ListPeople(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("list people: %w", err)
+		}
+		items := make([]order.Item, len(people))
+		for i, p := range people {
+			items[i] = order.Item{ID: p.ID, SortOrder: p.SortOrder}
+		}
+		return reorderErr(order.Reorder(items, ids, func(id, n int64) error {
+			return q.SetPersonSortOrder(ctx, dbq.SetPersonSortOrderParams{SortOrder: n, HouseholdID: householdID, ID: id})
+		}))
 	})
 }
 
@@ -508,9 +533,13 @@ func (s *Service) CreateReward(ctx context.Context, householdID, actorID int64, 
 		if err != nil {
 			return err
 		}
+		last, err := q.NextRewardSortOrder(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("next sort order: %w", err)
+		}
 		r, err = q.CreateReward(ctx, dbq.CreateRewardParams{
 			HouseholdID: householdID, Title: strings.TrimSpace(in.Title), Emoji: strings.TrimSpace(in.Emoji), Description: strings.TrimSpace(in.Description),
-			CostPoints: in.CostPoints, CostPence: in.CostPence, CreatedAt: now.Unix(),
+			CostPoints: in.CostPoints, CostPence: in.CostPence, CreatedAt: now.Unix(), SortOrder: last,
 		})
 		if err != nil {
 			return fmt.Errorf("create reward: %w", err)
@@ -621,20 +650,57 @@ func (s *Service) ArchiveReward(ctx context.Context, householdID, actorID, id in
 func (s *Service) RestoreReward(ctx context.Context, householdID, actorID, id int64) error {
 	now := s.now()
 	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
-		if _, err := q.GetReward(ctx, dbq.GetRewardParams{HouseholdID: householdID, ID: id}); err != nil {
+		r, err := q.GetReward(ctx, dbq.GetRewardParams{HouseholdID: householdID, ID: id})
+		if err != nil {
 			return notFound(err)
 		}
-		if err := q.UnarchiveReward(ctx, dbq.UnarchiveRewardParams{HouseholdID: householdID, ID: id}); err != nil {
+		if r.ArchivedAt == nil {
+			return nil
+		}
+		last, err := q.NextRewardSortOrder(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("next sort order: %w", err)
+		}
+		if err := q.UnarchiveReward(ctx, dbq.UnarchiveRewardParams{SortOrder: last, HouseholdID: householdID, ID: id}); err != nil {
 			return fmt.Errorf("restore reward: %w", err)
 		}
 		return log(ctx, q, householdID, actorID, "reward.restored", "reward", id, now)
 	})
 }
 
+// ReorderRewards puts the active rewards with these ids in this order, in the places they hold now.
+// An id that isn't an active reward of the household is ErrNotFound.
+func (s *Service) ReorderRewards(ctx context.Context, householdID int64, ids []int64) error {
+	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
+		rewards, err := q.ListRewards(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("list rewards: %w", err)
+		}
+		items := make([]order.Item, len(rewards))
+		for i, r := range rewards {
+			items[i] = order.Item{ID: r.ID, SortOrder: r.SortOrder}
+		}
+		return reorderErr(order.Reorder(items, ids, func(id, n int64) error {
+			return q.SetRewardSortOrder(ctx, dbq.SetRewardSortOrderParams{SortOrder: n, HouseholdID: householdID, ID: id})
+		}))
+	})
+}
+
+func reorderErr(err error) error {
+	if errors.Is(err, order.ErrUnknown) {
+		return errors.Join(ErrNotFound, err)
+	}
+	return err
+}
+
 func createPerson(ctx context.Context, q *dbq.Queries, householdID int64, in PersonInput, now time.Time) (dbq.Person, error) {
+	last, err := q.NextPersonSortOrder(ctx, householdID)
+	if err != nil {
+		return dbq.Person{}, fmt.Errorf("next sort order: %w", err)
+	}
 	p, err := q.CreatePerson(ctx, dbq.CreatePersonParams{
 		HouseholdID: householdID, Name: strings.TrimSpace(in.Name), Kind: in.Kind,
-		Colour: strings.ToUpper(in.Colour), Avatar: in.Avatar, SortOrder: in.SortOrder, PictureCards: pictureCards(in), CreatedAt: now.Unix(),
+		Colour: strings.ToUpper(in.Colour), Avatar: in.Avatar, SortOrder: last, PictureCards: pictureCards(in), CreatedAt: now.Unix(),
 	})
 	if err != nil {
 		return dbq.Person{}, uniqueErr(err)
@@ -659,9 +725,6 @@ func validatePerson(in PersonInput) valid.Errors {
 	}
 	if !colourRe.MatchString(in.Colour) {
 		errs.Add("colour", "Choose a colour.")
-	}
-	if in.SortOrder < 0 || in.SortOrder > 999 {
-		errs.Add("sort_order", "Use a number from 0 to 999.")
 	}
 	return errs
 }

@@ -90,7 +90,7 @@ func (s *Service) chore(ctx context.Context, hh int64, c dbq.Chore) (Chore, erro
 	return newChore(c, people), nil
 }
 
-// Chores lists the active chores, by title.
+// Chores lists the active chores, in the order an adult chose.
 func (s *Service) Chores(ctx context.Context, a Actor) ([]Chore, error) {
 	hh, err := s.adult(ctx, a)
 	if err != nil {
@@ -157,6 +157,22 @@ func (s *Service) ArchiveChore(ctx context.Context, a Actor, id int64) error {
 		return err
 	}
 	if err := s.d.Chores.ArchiveChore(ctx, hh, a.AdultID, id, s.boardDay(ctx, hh)); err != nil {
+		return err
+	}
+	s.done(a, hh)
+	return nil
+}
+
+// ReorderChores puts chores in the order of ids. The chores listed take the places they hold between them now,
+// and any left out keep theirs, so a part of the list, like one person's chores, can be reordered alone.
+// Each id must be an active chore of the household (ErrNotFound) and listed once (ErrRepeated).
+// Archived chores aren't in the order: one put back goes at the end, as a new one does.
+func (s *Service) ReorderChores(ctx context.Context, a Actor, ids []int64) error {
+	hh, err := s.adminChange(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Chores.ReorderChores(ctx, hh, ids); err != nil {
 		return err
 	}
 	s.done(a, hh)
@@ -250,6 +266,21 @@ func (s *Service) RestorePerson(ctx context.Context, a Actor, id int64) error {
 	return nil
 }
 
+// ReorderPeople puts people, and so the board's columns, in the order of ids, as ReorderChores does chores.
+// Each id must be an active person of the household (ErrNotFound) and listed once (ErrRepeated).
+// Someone restored from the archive goes at the end, as someone new does.
+func (s *Service) ReorderPeople(ctx context.Context, a Actor, ids []int64) error {
+	hh, err := s.adminChange(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Household.ReorderPeople(ctx, hh, ids); err != nil {
+		return notFound(err)
+	}
+	s.done(a, hh)
+	return nil
+}
+
 func (s *Service) keep(a Actor, personID int64) []byte {
 	if a.AdultID == personID {
 		return a.Session
@@ -290,7 +321,7 @@ func (s *Service) ClearPIN(ctx context.Context, a Actor, personID int64) error {
 	return nil
 }
 
-// Rewards lists the household's rewards, archived ones too when archived is set.
+// Rewards lists the household's rewards in the order an adult chose, then archived ones when archived is set.
 func (s *Service) Rewards(ctx context.Context, a Actor, archived bool) ([]Reward, error) {
 	hh, err := s.adult(ctx, a)
 	if err != nil {
@@ -371,6 +402,21 @@ func (s *Service) ArchiveReward(ctx context.Context, a Actor, id int64) error {
 		return err
 	}
 	if err := s.d.Household.ArchiveReward(ctx, hh, a.AdultID, id); err != nil {
+		return notFound(err)
+	}
+	s.done(a, hh)
+	return nil
+}
+
+// ReorderRewards puts rewards in the order of ids, as ReorderChores does chores.
+// Each id must be an active reward of the household (ErrNotFound) and listed once (ErrRepeated).
+// A reward restored from the archive goes at the end, as a new one does.
+func (s *Service) ReorderRewards(ctx context.Context, a Actor, ids []int64) error {
+	hh, err := s.rewardChange(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := s.d.Household.ReorderRewards(ctx, hh, ids); err != nil {
 		return notFound(err)
 	}
 	s.done(a, hh)

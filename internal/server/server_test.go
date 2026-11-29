@@ -542,7 +542,7 @@ func TestPeopleAdmin(t *testing.T) {
 		http.StatusUnprocessableEntity, "Enter a name")
 
 	expectPersonCreated(t, phone.post("/admin/people", url.Values{
-		"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"}, "sort_order": {"1"},
+		"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"},
 	}))
 	expect(t, phone.post("/admin/people", url.Values{
 		"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"none"},
@@ -629,7 +629,7 @@ func TestPhotoAvatar(t *testing.T) {
 	if err := png.Encode(&png1, img); err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]string{"name": "Mum", "kind": "adult", "colour": "#0090FF", "avatar_mode": "photo", "sort_order": "0"}
+	fields := map[string]string{"name": "Mum", "kind": "adult", "colour": "#0090FF", "avatar_mode": "photo"}
 	expect(t, wall.postMultipart("/admin/people/"+itoa(mum.ID), fields, "photo", "x.txt", []byte("not an image")),
 		http.StatusUnprocessableEntity, "isn&#39;t a JPEG, PNG or GIF")
 	expect(t, wall.postMultipart("/admin/people/"+itoa(mum.ID), fields, "photo", "me.png", png1.Bytes()), http.StatusOK, "Saved.")

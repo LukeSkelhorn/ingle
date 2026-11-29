@@ -180,14 +180,14 @@ SELECT
     o.id, o.chore_id, o.due_on, o.available_from, o.assignee_id, o.claimed_by, o.claimed_at, o.status,
     o.due_time, o.for_person, c.show_before,
     c.title, c.emoji, c.description, c.mode, c.points, c.pence, c.adult_points, c.requires_approval,
-    c.rrule, c.starts_on, c.day_mode, c.on_the_day
+    c.rrule, c.starts_on, c.day_mode, c.on_the_day, c.sort_order
 FROM chore_occurrences o
 JOIN chores c ON c.id = o.chore_id
 WHERE o.household_id = ?1
   AND o.due_on >= ?2
   AND (o.due_on <= ?3 OR o.available_from <= ?3)
   AND c.archived_at IS NULL
-ORDER BY o.due_on, o.due_time = '', o.due_time, c.title
+ORDER BY o.due_on, o.due_time = '', o.due_time, c.sort_order, c.id
 `
 
 type ListBoardParams struct {
@@ -220,6 +220,7 @@ type ListBoardRow struct {
 	StartsOn         string  `json:"starts_on"`
 	DayMode          string  `json:"day_mode"`
 	OnTheDay         int64   `json:"on_the_day"`
+	SortOrder        int64   `json:"sort_order"`
 }
 
 func (q *Queries) ListBoard(ctx context.Context, arg ListBoardParams) ([]ListBoardRow, error) {
@@ -255,6 +256,7 @@ func (q *Queries) ListBoard(ctx context.Context, arg ListBoardParams) ([]ListBoa
 			&i.StartsOn,
 			&i.DayMode,
 			&i.OnTheDay,
+			&i.SortOrder,
 		); err != nil {
 			return nil, err
 		}

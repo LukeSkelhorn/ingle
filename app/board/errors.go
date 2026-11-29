@@ -6,6 +6,7 @@ import (
 	"github.com/lukeskelhorn/ingle/internal/auth"
 	"github.com/lukeskelhorn/ingle/internal/chores"
 	"github.com/lukeskelhorn/ingle/internal/household"
+	"github.com/lukeskelhorn/ingle/internal/order"
 )
 
 // Who may act.
@@ -44,6 +45,7 @@ var (
 	ErrHasAssignedChores   = household.ErrHasAssignedChores
 	ErrLastAdmin           = household.ErrLastAdmin
 	ErrNoSignIn            = household.ErrNotAdult
+	ErrRepeated            = order.ErrRepeated
 )
 
 // ReadOnlyError is ErrReadOnly with the notice the program running Ingle gave.

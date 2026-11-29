@@ -45,7 +45,7 @@ func TestRewardPeople(t *testing.T) {
 		want []string
 	}{
 		{f.mum, []string{"Takeaway"}},
-		{alfie, []string{"Sweets", "Stay up late", "Takeaway"}},
+		{alfie, []string{"Stay up late", "Takeaway", "Sweets"}},
 	} {
 		list, err := f.svc.RewardsFor(ctx, f.hh, tc.who.ID)
 		if err != nil || !slices.Equal(rewardTitles(list), tc.want) {

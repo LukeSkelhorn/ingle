@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lukeskelhorn/ingle/internal/emoji"
+	"github.com/lukeskelhorn/ingle/internal/order"
 	"github.com/lukeskelhorn/ingle/internal/store"
 	"github.com/lukeskelhorn/ingle/internal/store/dbq"
 	"github.com/lukeskelhorn/ingle/internal/valid"
@@ -35,7 +36,7 @@ type Input struct {
 	OnTheDay         bool
 }
 
-// Chores returns active chores, by title.
+// Chores returns active chores, in the order an adult chose.
 func (s *Service) Chores(ctx context.Context, householdID int64) ([]dbq.Chore, error) {
 	return s.st.Q.ListChores(ctx, householdID)
 }
@@ -55,11 +56,15 @@ func (s *Service) CreateChore(ctx context.Context, householdID, actorID int64, i
 		if err != nil {
 			return err
 		}
+		last, err := q.NextChoreSortOrder(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("next sort order: %w", err)
+		}
 		c, err = q.CreateChore(ctx, dbq.CreateChoreParams{
 			HouseholdID: householdID, Title: p.Title, Emoji: p.Emoji, Description: p.Description,
 			Mode: p.Mode, AssigneeID: p.AssigneeID, Rrule: p.Rrule, StartsOn: p.StartsOn,
 			DueTimes: p.DueTimes, ShowBefore: p.ShowBefore, Points: p.Points, Pence: p.Pence, RequiresApproval: p.RequiresApproval,
-			CreatedAt: now.Unix(), UpdatedAt: now.Unix(),
+			CreatedAt: now.Unix(), UpdatedAt: now.Unix(), SortOrder: last,
 		})
 		if err != nil {
 			return fmt.Errorf("create chore: %w", err)
@@ -151,6 +156,28 @@ func (s *Service) ArchiveChore(ctx context.Context, householdID, actorID, id int
 			return fmt.Errorf("clear occurrences: %w", err)
 		}
 		return s.logAdmin(ctx, q, householdID, actorID, "chore.archived", id)
+	})
+}
+
+// ReorderChores puts the active chores with these ids in this order, in the places they hold now.
+// An id that isn't an active chore of the household is ErrNotFound.
+func (s *Service) ReorderChores(ctx context.Context, householdID int64, ids []int64) error {
+	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
+		list, err := q.ListChores(ctx, householdID)
+		if err != nil {
+			return fmt.Errorf("list chores: %w", err)
+		}
+		items := make([]order.Item, len(list))
+		for i, c := range list {
+			items[i] = order.Item{ID: c.ID, SortOrder: c.SortOrder}
+		}
+		err = order.Reorder(items, ids, func(id, n int64) error {
+			return q.SetChoreSortOrder(ctx, dbq.SetChoreSortOrderParams{SortOrder: n, HouseholdID: householdID, ID: id})
+		})
+		if errors.Is(err, order.ErrUnknown) {
+			return errors.Join(ErrNotFound, err)
+		}
+		return err
 	})
 }
 

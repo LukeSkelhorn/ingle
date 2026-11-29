@@ -23,6 +23,9 @@ type fixture struct {
 	ctx      context.Context
 	svc      *board.Service
 	auth     *auth.Service
+	chores   *chores.Service
+	people   *household.Service
+	settings *settings.Service
 	readOnly bool
 	refuse   string
 	mum      board.Person
@@ -58,7 +61,7 @@ func newFixture(t *testing.T) *fixture {
 	lk := lock.New(st, set, au.EndDisplaySessions)
 	lk.SetClock(clock)
 
-	f := &fixture{t: t, ctx: ctx, auth: au}
+	f := &fixture{t: t, ctx: ctx, auth: au, chores: ch, people: hh, settings: set}
 	f.svc = board.New(board.Deps{
 		Store: st, Settings: set, Chores: ch, Household: hh, Auth: au, Lock: lk, Locale: uk,
 		ReadOnly: func(context.Context, int64) (string, bool) { return "Paused for now.", f.readOnly },
