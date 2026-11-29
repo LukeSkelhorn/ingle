@@ -53,6 +53,7 @@ type Chore struct {
 	ShowBefore       *int64  `json:"show_before"`
 	ForEveryone      int64   `json:"for_everyone"`
 	AdultPoints      int64   `json:"adult_points"`
+	SortOrder        int64   `json:"sort_order"`
 }
 
 type ChoreOccurrence struct {
@@ -298,6 +299,7 @@ type Reward struct {
 	CreatedAt   int64  `json:"created_at"`
 	Emoji       string `json:"emoji"`
 	Everyone    int64  `json:"everyone"`
+	SortOrder   int64  `json:"sort_order"`
 }
 
 type RewardPerson struct {

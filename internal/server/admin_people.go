@@ -17,6 +17,7 @@ import (
 type peopleView struct {
 	People   []dbq.Person
 	Archived []dbq.Person
+	Order    []orderMove
 	Balances map[int64]dbq.BalancesForHouseholdRow
 	Adjust   *pointsDialog
 	Undo     *peopleUndo
@@ -63,6 +64,11 @@ func (s *Server) renderPeople(w http.ResponseWriter, r *http.Request, status int
 		s.serverError(w, r, err)
 		return
 	}
+	ids, names := make([]int64, len(v.People)), make([]string, len(v.People))
+	for i, p := range v.People {
+		ids[i], names[i] = p.ID, p.Name
+	}
+	v.Order = orderMoves("/admin/people/order", "", ids, names)
 	if v.Archived, err = s.Household.ArchivedPeople(ctx, hhOf(r)); err != nil {
 		s.serverError(w, r, err)
 		return
@@ -105,7 +111,6 @@ type personForm struct {
 	AvatarMode                string
 	Emoji                     string
 	Photo                     string
-	SortOrder                 int64
 	Pictures                  bool
 	InterestOn, EarnsInterest bool
 	Archived                  bool
@@ -160,7 +165,7 @@ func newPersonForm() personForm {
 
 func (s *Server) personFormFor(r *http.Request, p dbq.Person) personForm {
 	f := newPersonForm()
-	f.ID, f.Name, f.Kind, f.Colour, f.SortOrder = p.ID, p.Name, p.Kind, p.Colour, p.SortOrder
+	f.ID, f.Name, f.Kind, f.Colour = p.ID, p.Name, p.Kind, p.Colour
 	f.Pictures = p.PictureCards == 1
 	f.EarnsInterest = p.InterestOptOut == 0
 	f.Birthday = chores.BirthdayOf(p)
@@ -268,7 +273,6 @@ func (s *Server) readPersonForm(w http.ResponseWriter, r *http.Request, f *perso
 	f.Colour = fm.str("colour")
 	f.AvatarMode = fm.str("avatar_mode")
 	f.Emoji = fm.str("emoji")
-	f.SortOrder = fm.int("sort_order", "Use a number from 0 to 999.")
 	f.Pictures = fm.checked("picture_cards")
 	if r.Form.Has("interest_shown") {
 		f.EarnsInterest = fm.checked("earns_interest")
@@ -281,7 +285,7 @@ func (s *Server) readPersonForm(w http.ResponseWriter, r *http.Request, f *perso
 		f.CanAddCountdowns = fm.checked("can_add_countdowns")
 	}
 
-	in = household.PersonInput{Name: f.Name, Kind: f.Kind, Colour: f.Colour, SortOrder: f.SortOrder, PictureCards: f.Pictures}
+	in = household.PersonInput{Name: f.Name, Kind: f.Kind, Colour: f.Colour, PictureCards: f.Pictures}
 	switch f.AvatarMode {
 	case "emoji":
 		v, ok := avatar.EmojiValue(f.Emoji)

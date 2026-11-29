@@ -9,10 +9,10 @@ SELECT * FROM people WHERE household_id = ? AND id = ?;
 -- name: ListPeople :many
 SELECT * FROM people
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY sort_order, name;
+ORDER BY sort_order, id;
 
 -- name: UpdatePerson :one
-UPDATE people SET name = ?, kind = ?, colour = ?, avatar = ?, sort_order = ?, picture_cards = ?
+UPDATE people SET name = ?, kind = ?, colour = ?, avatar = ?, picture_cards = ?
 WHERE household_id = ? AND id = ?
 RETURNING *;
 
@@ -46,7 +46,7 @@ WHERE household_id = ? AND archived_at IS NOT NULL
 ORDER BY name;
 
 -- name: UnarchivePerson :exec
-UPDATE people SET archived_at = NULL WHERE household_id = ? AND id = ?;
+UPDATE people SET archived_at = NULL, sort_order = ? WHERE household_id = ? AND id = ?;
 
 -- name: CountAdultsWithCredential :one
 SELECT COUNT(*) FROM people
@@ -76,3 +76,9 @@ WHERE household_id = sqlc.arg(household_id) AND id = sqlc.arg(id) AND goal_rewar
 -- name: ClearGoalsForReward :exec
 UPDATE people SET goal_reward_id = NULL, goal_set_at = NULL
 WHERE household_id = ? AND goal_reward_id = ?;
+
+-- name: NextPersonSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM people WHERE household_id = ?;
+
+-- name: SetPersonSortOrder :exec
+UPDATE people SET sort_order = ? WHERE household_id = ? AND id = ?;

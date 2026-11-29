@@ -48,9 +48,9 @@ func (q *Queries) ArchiveChore(ctx context.Context, arg ArchiveChoreParams) erro
 const createChore = `-- name: CreateChore :one
 INSERT INTO chores (
     household_id, title, emoji, description, mode, assignee_id, rrule, starts_on,
-    due_times, show_before, points, pence, requires_approval, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points
+    due_times, show_before, points, pence, requires_approval, created_at, updated_at, sort_order
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order
 `
 
 type CreateChoreParams struct {
@@ -69,6 +69,7 @@ type CreateChoreParams struct {
 	RequiresApproval int64   `json:"requires_approval"`
 	CreatedAt        int64   `json:"created_at"`
 	UpdatedAt        int64   `json:"updated_at"`
+	SortOrder        int64   `json:"sort_order"`
 }
 
 func (q *Queries) CreateChore(ctx context.Context, arg CreateChoreParams) (Chore, error) {
@@ -88,6 +89,7 @@ func (q *Queries) CreateChore(ctx context.Context, arg CreateChoreParams) (Chore
 		arg.RequiresApproval,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.SortOrder,
 	)
 	var i Chore
 	err := row.Scan(
@@ -112,6 +114,7 @@ func (q *Queries) CreateChore(ctx context.Context, arg CreateChoreParams) (Chore
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
 }
@@ -131,7 +134,7 @@ func (q *Queries) DeleteChorePeople(ctx context.Context, arg DeleteChorePeoplePa
 }
 
 const getChore = `-- name: GetChore :one
-SELECT id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points FROM chores WHERE household_id = ? AND id = ?
+SELECT id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order FROM chores WHERE household_id = ? AND id = ?
 `
 
 type GetChoreParams struct {
@@ -164,6 +167,7 @@ func (q *Queries) GetChore(ctx context.Context, arg GetChoreParams) (Chore, erro
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
 }
@@ -206,9 +210,9 @@ func (q *Queries) ListChorePeople(ctx context.Context, householdID int64) ([]Lis
 }
 
 const listChores = `-- name: ListChores :many
-SELECT id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points FROM chores
+SELECT id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order FROM chores
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY title
+ORDER BY sort_order, id
 `
 
 func (q *Queries) ListChores(ctx context.Context, householdID int64) ([]Chore, error) {
@@ -242,6 +246,7 @@ func (q *Queries) ListChores(ctx context.Context, householdID int64) ([]Chore, e
 			&i.ShowBefore,
 			&i.ForEveryone,
 			&i.AdultPoints,
+			&i.SortOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -350,6 +355,17 @@ func (q *Queries) MakeChoreAssigned(ctx context.Context, arg MakeChoreAssignedPa
 	return err
 }
 
+const nextChoreSortOrder = `-- name: NextChoreSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM chores WHERE household_id = ?
+`
+
+func (q *Queries) NextChoreSortOrder(ctx context.Context, householdID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextChoreSortOrder, householdID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const removePersonFromSharedChores = `-- name: RemovePersonFromSharedChores :exec
 DELETE FROM chore_people WHERE household_id = ? AND person_id = ?
 `
@@ -366,7 +382,7 @@ func (q *Queries) RemovePersonFromSharedChores(ctx context.Context, arg RemovePe
 
 const setChoreDayMode = `-- name: SetChoreDayMode :one
 UPDATE chores SET day_mode = ? WHERE household_id = ? AND id = ?
-RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points
+RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order
 `
 
 type SetChoreDayModeParams struct {
@@ -400,13 +416,14 @@ func (q *Queries) SetChoreDayMode(ctx context.Context, arg SetChoreDayModeParams
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
 }
 
 const setChoreEach = `-- name: SetChoreEach :one
 UPDATE chores SET for_everyone = ?, adult_points = ? WHERE household_id = ? AND id = ?
-RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points
+RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order
 `
 
 type SetChoreEachParams struct {
@@ -446,13 +463,14 @@ func (q *Queries) SetChoreEach(ctx context.Context, arg SetChoreEachParams) (Cho
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
 }
 
 const setChoreOnTheDay = `-- name: SetChoreOnTheDay :one
 UPDATE chores SET on_the_day = ? WHERE household_id = ? AND id = ?
-RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points
+RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order
 `
 
 type SetChoreOnTheDayParams struct {
@@ -486,8 +504,24 @@ func (q *Queries) SetChoreOnTheDay(ctx context.Context, arg SetChoreOnTheDayPara
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
+}
+
+const setChoreSortOrder = `-- name: SetChoreSortOrder :exec
+UPDATE chores SET sort_order = ? WHERE household_id = ? AND id = ?
+`
+
+type SetChoreSortOrderParams struct {
+	SortOrder   int64 `json:"sort_order"`
+	HouseholdID int64 `json:"household_id"`
+	ID          int64 `json:"id"`
+}
+
+func (q *Queries) SetChoreSortOrder(ctx context.Context, arg SetChoreSortOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setChoreSortOrder, arg.SortOrder, arg.HouseholdID, arg.ID)
+	return err
 }
 
 const updateChore = `-- name: UpdateChore :one
@@ -495,7 +529,7 @@ UPDATE chores SET
     title = ?, emoji = ?, description = ?, mode = ?, assignee_id = ?, rrule = ?, starts_on = ?,
     due_times = ?, show_before = ?, points = ?, pence = ?, requires_approval = ?, updated_at = ?
 WHERE household_id = ? AND id = ?
-RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points
+RETURNING id, household_id, title, description, mode, assignee_id, rrule, starts_on, points, pence, requires_approval, archived_at, created_at, updated_at, emoji, day_mode, on_the_day, due_times, show_before, for_everyone, adult_points, sort_order
 `
 
 type UpdateChoreParams struct {
@@ -557,6 +591,7 @@ func (q *Queries) UpdateChore(ctx context.Context, arg UpdateChoreParams) (Chore
 		&i.ShowBefore,
 		&i.ForEveryone,
 		&i.AdultPoints,
+		&i.SortOrder,
 	)
 	return i, err
 }

@@ -88,6 +88,7 @@ func choreBack(back string, people []dbq.Person) string {
 
 type choresPage struct {
 	Rows   []choreRow
+	Order  []orderMove
 	People []dbq.Person
 	Q      choresQuery
 	Person *dbq.Person
@@ -199,6 +200,13 @@ func (s *Server) handleChores(w http.ResponseWriter, r *http.Request) {
 		page.Rows = append(page.Rows, row)
 	}
 	sortChoreRows(page.Rows, page.Q.Sort)
+	if page.Q.Sort == "" {
+		ids, names := make([]int64, len(page.Rows)), make([]string, len(page.Rows))
+		for i, row := range page.Rows {
+			ids[i], names[i] = row.Chore.ID, row.Chore.Title
+		}
+		page.Order = orderMoves("/admin/chores/order", page.Back(), ids, names)
+	}
 	v := s.view(r, "Chores", page)
 	v.Nav = "chores"
 	s.render(w, r, http.StatusOK, "admin_chores", v)

@@ -6,6 +6,20 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+### Added
+
+- **Put chores, people and rewards in the order you choose.** In **Admin › People**, **Chores** and **Rewards**, drag the handle beside each one, or use its up and down buttons (they work with a keyboard, and without JavaScript). The board follows: people's columns, the chores in each column and in Up for grabs, and the rewards in someone's sheet. Chores due by a set time still come in time order, ahead of the rest. On a person's chores in Admin, moving them changes only their places between them. New ones go at the end, and so does anything restored from the archive. Reordering is off while Chores is sorted by points or money.
+- **For developers: reordering in the `app/board` package.** `Service.ReorderChores`, `ReorderPeople` and `ReorderRewards` take IDs in their new order. The ones listed swap into the places they hold between them, and any left out stay put, so a part of a list can be reordered alone. Each ID must be an active item of the household, or it's `board.ErrNotFound`, and listed once, or it's `board.ErrRepeated`. They're for adults only, refused while the household is read-only, and tell the board's subscribers. `Chores`, `People`, `Rewards` and the board list things in that order.
+
+### Changed
+
+- **Admin's Chores list is in board order** by default, not by name. Its **Sort** menu says **Board order** instead of **Name**.
+
+### Upgrade notes
+
+- This release has a database migration. Chores, people and rewards keep the order they have today: chores by name, people by their old **Order on the board** number and then name, and rewards by cost and then name. That number field is gone from a person's page.
+- For developers: `board.PersonInput` (`household.PersonInput`) no longer has `SortOrder`. Use `ReorderPeople`.
+
 ## [v0.5.1] - 2026-11-29
 
 ### Added

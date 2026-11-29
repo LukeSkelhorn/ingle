@@ -331,7 +331,7 @@ func (q *Queries) ListArchivedPeople(ctx context.Context, householdID int64) ([]
 const listPeople = `-- name: ListPeople :many
 SELECT id, household_id, name, kind, colour, avatar, pin_hash, sort_order, archived_at, created_at, email, password_hash, pin_length, goal_reward_id, goal_set_at, picture_cards, interest_opt_out, birthday, birth_year, can_add_countdowns FROM people
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY sort_order, name
+ORDER BY sort_order, id
 `
 
 func (q *Queries) ListPeople(ctx context.Context, householdID int64) ([]Person, error) {
@@ -376,6 +376,17 @@ func (q *Queries) ListPeople(ctx context.Context, householdID int64) ([]Person, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const nextPersonSortOrder = `-- name: NextPersonSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM people WHERE household_id = ?
+`
+
+func (q *Queries) NextPersonSortOrder(ctx context.Context, householdID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, nextPersonSortOrder, householdID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const setGoal = `-- name: SetGoal :execrows
@@ -460,22 +471,38 @@ func (q *Queries) SetPersonPIN(ctx context.Context, arg SetPersonPINParams) erro
 	return err
 }
 
+const setPersonSortOrder = `-- name: SetPersonSortOrder :exec
+UPDATE people SET sort_order = ? WHERE household_id = ? AND id = ?
+`
+
+type SetPersonSortOrderParams struct {
+	SortOrder   int64 `json:"sort_order"`
+	HouseholdID int64 `json:"household_id"`
+	ID          int64 `json:"id"`
+}
+
+func (q *Queries) SetPersonSortOrder(ctx context.Context, arg SetPersonSortOrderParams) error {
+	_, err := q.db.ExecContext(ctx, setPersonSortOrder, arg.SortOrder, arg.HouseholdID, arg.ID)
+	return err
+}
+
 const unarchivePerson = `-- name: UnarchivePerson :exec
-UPDATE people SET archived_at = NULL WHERE household_id = ? AND id = ?
+UPDATE people SET archived_at = NULL, sort_order = ? WHERE household_id = ? AND id = ?
 `
 
 type UnarchivePersonParams struct {
+	SortOrder   int64 `json:"sort_order"`
 	HouseholdID int64 `json:"household_id"`
 	ID          int64 `json:"id"`
 }
 
 func (q *Queries) UnarchivePerson(ctx context.Context, arg UnarchivePersonParams) error {
-	_, err := q.db.ExecContext(ctx, unarchivePerson, arg.HouseholdID, arg.ID)
+	_, err := q.db.ExecContext(ctx, unarchivePerson, arg.SortOrder, arg.HouseholdID, arg.ID)
 	return err
 }
 
 const updatePerson = `-- name: UpdatePerson :one
-UPDATE people SET name = ?, kind = ?, colour = ?, avatar = ?, sort_order = ?, picture_cards = ?
+UPDATE people SET name = ?, kind = ?, colour = ?, avatar = ?, picture_cards = ?
 WHERE household_id = ? AND id = ?
 RETURNING id, household_id, name, kind, colour, avatar, pin_hash, sort_order, archived_at, created_at, email, password_hash, pin_length, goal_reward_id, goal_set_at, picture_cards, interest_opt_out, birthday, birth_year, can_add_countdowns
 `
@@ -485,7 +512,6 @@ type UpdatePersonParams struct {
 	Kind         string  `json:"kind"`
 	Colour       string  `json:"colour"`
 	Avatar       *string `json:"avatar"`
-	SortOrder    int64   `json:"sort_order"`
 	PictureCards int64   `json:"picture_cards"`
 	HouseholdID  int64   `json:"household_id"`
 	ID           int64   `json:"id"`
@@ -497,7 +523,6 @@ func (q *Queries) UpdatePerson(ctx context.Context, arg UpdatePersonParams) (Per
 		arg.Kind,
 		arg.Colour,
 		arg.Avatar,
-		arg.SortOrder,
 		arg.PictureCards,
 		arg.HouseholdID,
 		arg.ID,

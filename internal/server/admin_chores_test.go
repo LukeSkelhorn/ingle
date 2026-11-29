@@ -62,13 +62,13 @@ func TestChoresListFilterAndSort(t *testing.T) {
 
 	r := phone.get("/admin/chores")
 	expect(t, r, http.StatusOK, "<h1>Chores</h1>", `aria-current="true">Everyone`, "✋ Up for grabs", "Isla")
-	if got := order(r.body, all...); got != "Aardvark,Bins,Dishes,Teeth,Zoo trip" {
-		t.Errorf("by name: %s", got)
+	if got := order(r.body, all...); got != "Bins,Teeth,Zoo trip,Aardvark,Dishes" {
+		t.Errorf("in board order: %s", got)
 	}
 
 	r = phone.get("/admin/chores?person=" + itoa(alfie.ID))
 	expect(t, r, http.StatusOK, "Chores · 4 for Alfie", `href="/admin/chores/new?assignee=`+itoa(alfie.ID)+`&amp;back=`)
-	if got := order(r.body, all...); got != "Aardvark,Bins,Teeth,Zoo trip" {
+	if got := order(r.body, all...); got != "Bins,Teeth,Zoo trip,Aardvark" {
 		t.Errorf("Alfie's: %s", got)
 	}
 	r = phone.get("/admin/chores?person=pool")
@@ -93,7 +93,7 @@ func TestChoresListFilterAndSort(t *testing.T) {
 	for _, q := range []string{"person=999", "person=abc", "sort=evil", "person=" + itoa(alfie.ID) + "x"} {
 		r = phone.get("/admin/chores?" + q)
 		expect(t, r, http.StatusOK, "<h1>Chores</h1>")
-		if got := order(r.body, all...); got != "Aardvark,Bins,Dishes,Teeth,Zoo trip" {
+		if got := order(r.body, all...); got != "Bins,Teeth,Zoo trip,Aardvark,Dishes" {
 			t.Errorf("%s: %s", q, got)
 		}
 	}

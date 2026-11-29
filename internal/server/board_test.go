@@ -21,8 +21,8 @@ func boardHousehold(t *testing.T) (h *harness, wall, phone *device) {
 	h.setUp()
 	phone = h.phone()
 	for _, p := range []url.Values{
-		{"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"}, "sort_order": {"1"}},
-		{"name": {"Isla"}, "kind": {"child"}, "colour": {"#E54666"}, "avatar_mode": {"none"}, "sort_order": {"2"}},
+		{"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"}},
+		{"name": {"Isla"}, "kind": {"child"}, "colour": {"#E54666"}, "avatar_mode": {"none"}},
 	} {
 		expectPersonCreated(t, phone.post("/admin/people", p))
 	}
@@ -705,7 +705,7 @@ func TestAdminPersonGoal(t *testing.T) {
 	page := "/admin/people/" + itoa(alfie.ID)
 	expect(t, phone.get(page), http.StatusOK, "Saving for", `<option value="`+itoa(lego.ID)+`">🧱 Lego set (100 pts)</option>`)
 
-	form := url.Values{"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"}, "sort_order": {"1"}}
+	form := url.Values{"name": {"Alfie"}, "kind": {"child"}, "colour": {"#46A758"}, "avatar_mode": {"emoji"}, "emoji": {"🦖"}}
 	form.Set("goal", itoa(lego.ID))
 	expect(t, phone.post(page, form), http.StatusOK, "Saved.", `<option value="`+itoa(lego.ID)+`" selected>`)
 	first := h.person("Alfie")
@@ -1143,7 +1143,7 @@ func TestEachChore(t *testing.T) {
 	}
 
 	expectPersonCreated(t, phone.post("/admin/people", url.Values{
-		"name": {"Dad"}, "kind": {"adult"}, "colour": {"#4A90D9"}, "avatar_mode": {"none"}, "sort_order": {"3"},
+		"name": {"Dad"}, "kind": {"adult"}, "colour": {"#4A90D9"}, "avatar_mode": {"none"},
 	}))
 	if !strings.Contains(section(wall.get("/board").body, "Dad"), "Brush teeth") {
 		t.Error("Dad has no Brush teeth")

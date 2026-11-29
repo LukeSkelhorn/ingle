@@ -17,6 +17,25 @@
 </div>
 {{end}}
 
+{{define "order_handle"}}<span class="order__handle" aria-hidden="true" title="Drag to move" hidden>⠿</span>{{end}}
+
+{{define "order_buttons"}}
+<div class="order">
+  <form method="post" action="{{.Action}}">
+    {{- with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+    {{- if .Above}}<input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="id" value="{{.Above}}">{{end}}
+    <button class="order__btn" type="submit" data-move="up" aria-label="Move {{.Name}} up" title="Move up"{{if not .Above}} disabled{{end}}>↑</button>
+  </form>
+  <form method="post" action="{{.Action}}">
+    {{- with .Back}}<input type="hidden" name="back" value="{{.}}">{{end}}
+    {{- if .Below}}<input type="hidden" name="id" value="{{.Below}}"><input type="hidden" name="id" value="{{.ID}}">{{end}}
+    <button class="order__btn" type="submit" data-move="down" aria-label="Move {{.Name}} down" title="Move down"{{if not .Below}} disabled{{end}}>↓</button>
+  </form>
+</div>
+{{end}}
+
+{{define "order_script"}}<script src="{{asset "reorder.js"}}" defer></script>{{end}}
+
 {{define "admin_nav"}}
 <header class="admin__bar">
   <a class="admin__brand" href="/admin">{{if .Household}}{{.Household}}{{else}}Ingle{{end}}</a>

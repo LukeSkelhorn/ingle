@@ -1,8 +1,8 @@
 -- name: CreateChore :one
 INSERT INTO chores (
     household_id, title, emoji, description, mode, assignee_id, rrule, starts_on,
-    due_times, show_before, points, pence, requires_approval, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    due_times, show_before, points, pence, requires_approval, created_at, updated_at, sort_order
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetChore :one
@@ -11,7 +11,7 @@ SELECT * FROM chores WHERE household_id = ? AND id = ?;
 -- name: ListChores :many
 SELECT * FROM chores
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY title;
+ORDER BY sort_order, id;
 
 -- name: UpdateChore :one
 UPDATE chores SET
@@ -69,3 +69,9 @@ WHERE c.household_id = ? AND c.mode = 'shared' AND c.archived_at IS NULL
 -- name: MakeChoreAssigned :exec
 UPDATE chores SET mode = 'assigned', assignee_id = sqlc.arg(person_id), updated_at = sqlc.arg(updated_at)
 WHERE household_id = sqlc.arg(household_id) AND id = sqlc.arg(id);
+
+-- name: NextChoreSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM chores WHERE household_id = ?;
+
+-- name: SetChoreSortOrder :exec
+UPDATE chores SET sort_order = ? WHERE household_id = ? AND id = ?;

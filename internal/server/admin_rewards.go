@@ -13,6 +13,7 @@ import (
 
 type rewardsView struct {
 	Rewards  []rewardListRow
+	Order    []orderMove
 	Archived []dbq.Reward
 }
 
@@ -63,7 +64,11 @@ func (s *Server) handleRewards(w http.ResponseWriter, r *http.Request) {
 		}
 		rows = append(rows, row)
 	}
-	v := s.view(r, "Rewards", rewardsView{Rewards: rows, Archived: archived})
+	ids, names := make([]int64, len(rows)), make([]string, len(rows))
+	for i, row := range rows {
+		ids[i], names[i] = row.ID, row.Title
+	}
+	v := s.view(r, "Rewards", rewardsView{Rewards: rows, Archived: archived, Order: orderMoves("/admin/rewards/order", "", ids, names)})
 	v.Nav = "rewards"
 	s.render(w, r, http.StatusOK, "admin_rewards", v)
 }

@@ -77,10 +77,10 @@ func TestCalendar(t *testing.T) {
 		"2026-10-27": "Teeth:done",
 		"2026-10-28": "",
 		"2026-10-29": "Teeth:missed",
-		"2026-11-02": "Bins:done, Teeth:today",
+		"2026-11-02": "Teeth:today, Bins:done",
 		"2026-11-03": "Teeth:upcoming",
-		"2026-11-20": "Car:upcoming*, Teeth:upcoming*",
-		"2026-11-30": "Bins:upcoming*, Teeth:upcoming*",
+		"2026-11-20": "Teeth:upcoming*, Car:upcoming*",
+		"2026-11-30": "Teeth:upcoming*, Bins:upcoming*",
 		"2026-12-01": "Later:upcoming*, Teeth:upcoming*",
 	} {
 		if got := calTitles(cal[day]); got != want {
@@ -91,11 +91,11 @@ func TestCalendar(t *testing.T) {
 	if done.DoneByID == nil || *done.DoneByID != f.kid.ID || done.DoneAt == 0 {
 		t.Errorf("done = %+v, want done by Alfie", done)
 	}
-	bins := cal["2026-11-02"][0]
+	bins := cal["2026-11-02"][1]
 	if !bins.Pool || bins.PersonID == nil || *bins.PersonID != f.kid2.ID {
 		t.Errorf("done pool chore = %+v, want shown under Isla", bins)
 	}
-	if b := cal["2026-11-09"]; len(b) != 2 || !b[0].Pool || b[0].PersonID != nil {
+	if b := cal["2026-11-09"]; len(b) != 2 || !b[1].Pool || b[1].PersonID != nil {
 		t.Errorf("upcoming pool chore = %+v, want up for grabs", b)
 	}
 

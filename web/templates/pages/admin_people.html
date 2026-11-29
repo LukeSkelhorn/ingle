@@ -13,12 +13,14 @@
     <button class="btn btn--ghost" type="submit">Undo</button>
   </form>
   {{else}}{{if not .Data.Adjust}}{{template "flash" .}}{{end}}{{end}}
-  <ul class="list card">
-    {{range .Data.People}}
+  <ul class="list card" data-reorder="/admin/people/order">
+    {{range $i, $_ := .Data.People}}
     {{$b := index $.Data.Balances .ID}}
-    <li class="list__item">
+    {{$o := index $.Data.Order $i}}
+    <li class="list__item" data-id="{{.ID}}" data-name="{{.Name}}">
+      {{template "order_handle"}}
       <a class="list__row" href="/admin/people/{{.ID}}">
-        {{template "avatar" (avatar . "md")}}
+        <span class="list__who">{{template "avatar" (avatar . "md")}}</span>
         <span class="list__main"><strong>{{.Name}}</strong>
           <small class="muted">{{if eq .Kind "adult"}}Adult{{if .PinHash}} · PIN{{end}}{{if and .PasswordHash (not $.ExternalSignIn)}} · Sign-in{{end}}{{else}}Child{{end}}</small></span>
         <span class="list__balance">{{pts $b.Points}}{{if $b.Pence}} · {{money $b.Pence}}{{end}}</span>
@@ -31,6 +33,7 @@
           <a href="/admin/people/{{.ID}}">Edit</a>
         </div>
       </details>
+      {{template "order_buttons" $o}}
     </li>
     {{else}}
     <li class="list__empty muted">No one yet.</li>
@@ -64,6 +67,7 @@
   </dialog>
   {{end}}
 </main>
+{{template "order_script"}}
 <script>
   (function () {
     var d = document.querySelector("dialog[data-open]");

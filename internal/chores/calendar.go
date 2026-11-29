@@ -39,6 +39,7 @@ type CalChore struct {
 	Pending      bool
 	Or           string
 	People       []int64
+	SortOrder    int64
 }
 
 // Calendar returns the chores due on each local date in [from, to], keyed by date.
@@ -107,7 +108,7 @@ func (s *Service) Calendar(ctx context.Context, householdID int64, boardDay time
 		c := CalChore{
 			OccurrenceID: r.ID, ChoreID: r.ChoreID, Date: r.DueOn, Title: r.Title, Emoji: r.Emoji,
 			DueTime: optTime(r.DueTime), Points: r.Points, Pence: r.Pence, Pool: r.Mode == ModePool,
-			PersonID: r.AssigneeID, Status: statusOn(r.DueOn, today),
+			PersonID: r.AssigneeID, Status: statusOn(r.DueOn, today), SortOrder: r.SortOrder,
 		}
 		if c.PersonID == nil {
 			c.PersonID = r.ClaimedBy
@@ -195,6 +196,7 @@ func (s *Service) Calendar(ctx context.Context, householdID int64, boardDay time
 							c := CalChore{
 								ChoreID: ch.ID, Date: d, Title: ch.Title, Emoji: ch.Emoji, DueTime: optTime(times(ch)[0]),
 								Pool: ch.Mode == ModePool, PersonID: sl.assignee, Status: statusOn(d, today), Or: or,
+								SortOrder: ch.SortOrder,
 							}
 							if ch.Mode == ModeShared {
 								c.People = shared[ch.ID]
@@ -222,6 +224,7 @@ func (s *Service) Calendar(ctx context.Context, householdID int64, boardDay time
 						c := CalChore{
 							ChoreID: ch.ID, Date: d, Title: ch.Title, Emoji: ch.Emoji, DueTime: optTime(t),
 							Pool: ch.Mode == ModePool, PersonID: sl.assignee, Status: statusOn(d, today),
+							SortOrder: ch.SortOrder,
 						}
 						if ch.Mode == ModeShared {
 							c.People = shared[ch.ID]
@@ -286,5 +289,5 @@ func compareCal(a, b CalChore) int {
 	case a.DueTime != nil && *a.DueTime != *b.DueTime:
 		return cmp.Compare(*a.DueTime, *b.DueTime)
 	}
-	return cmp.Compare(a.Title, b.Title)
+	return cmp.Or(cmp.Compare(a.SortOrder, b.SortOrder), cmp.Compare(a.Title, b.Title))
 }

@@ -1,6 +1,6 @@
 -- name: CreateReward :one
-INSERT INTO rewards (household_id, title, emoji, description, cost_points, cost_pence, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO rewards (household_id, title, emoji, description, cost_points, cost_pence, created_at, sort_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetReward :one
@@ -9,7 +9,7 @@ SELECT * FROM rewards WHERE household_id = ? AND id = ?;
 -- name: ListRewards :many
 SELECT * FROM rewards
 WHERE household_id = ? AND archived_at IS NULL
-ORDER BY cost_points, cost_pence, title;
+ORDER BY sort_order, id;
 
 -- name: ArchiveReward :exec
 UPDATE rewards SET archived_at = ? WHERE household_id = ? AND id = ?;
@@ -92,7 +92,7 @@ WHERE household_id = ? AND archived_at IS NOT NULL
 ORDER BY title;
 
 -- name: UnarchiveReward :exec
-UPDATE rewards SET archived_at = NULL WHERE household_id = ? AND id = ?;
+UPDATE rewards SET archived_at = NULL, sort_order = ? WHERE household_id = ? AND id = ?;
 
 -- name: ListGoals :many
 SELECT
@@ -125,7 +125,7 @@ WHERE r.household_id = sqlc.arg(household_id) AND r.archived_at IS NULL
   AND (r.cost_pence = 0 OR NOT EXISTS (
       SELECT 1 FROM people p
       WHERE p.household_id = r.household_id AND p.id = sqlc.arg(person_id) AND p.kind = 'adult'))
-ORDER BY r.cost_points, r.cost_pence, r.title;
+ORDER BY r.sort_order, r.id;
 
 -- name: RewardAllowed :one
 SELECT CAST(EXISTS (
@@ -168,3 +168,9 @@ DELETE FROM reward_people WHERE household_id = ? AND reward_id = ?;
 
 -- name: AddRewardPerson :exec
 INSERT INTO reward_people (household_id, reward_id, person_id) VALUES (?, ?, ?);
+
+-- name: NextRewardSortOrder :one
+SELECT CAST(COALESCE(MAX(sort_order) + 1, 0) AS INTEGER) FROM rewards WHERE household_id = ?;
+
+-- name: SetRewardSortOrder :exec
+UPDATE rewards SET sort_order = ? WHERE household_id = ? AND id = ?;
