@@ -10,10 +10,15 @@
     <p class="muted">Displays show the board to everyone. Adults unlock admin on them with their PIN, and it locks again after a few idle minutes.</p>
     <ul class="list">
       {{range .Data.Displays}}
-      <li class="list__row">
-        <span class="list__main"><strong>{{.Name}}</strong>{{if eq .ID $.Data.ThisDisplayID}} <span class="tag">This device</span>{{end}}
+      <li class="list__row device">
+        <span class="list__main"><span class="device__name"><strong>{{.Name}}</strong>{{if eq .ID $.Data.ThisDisplayID}} <span class="tag">This device</span>{{end}}</span>
           <small class="muted">Last seen {{when .LastSeenAt}}</small></span>
-        <form method="post" action="/admin/devices/{{.ID}}/revoke"><button class="btn btn--danger" type="submit">Remove</button></form>
+        <details class="menu">
+          <summary class="menu__btn" aria-label="More for {{.Name}}" title="More">⋯</summary>
+          <div class="menu__panel">
+            <form method="post" action="/admin/devices/{{.ID}}/revoke"><button class="menu__danger" type="submit">Remove this display</button></form>
+          </div>
+        </details>
       </li>
       {{else}}
       <li class="list__empty muted">No household displays yet.</li>
@@ -37,13 +42,18 @@
     <h2>Signed-in phones and computers</h2>
     <ul class="list">
       {{range .Data.Sessions}}
-      <li class="list__row">
-        <span class="list__main"><strong>{{.PersonName}}</strong>{{if .Current}} <span class="tag">This device</span>{{end}}
-          <small class="muted">{{if .UserAgent}}{{.UserAgent}} · {{end}}last used {{when .LastSeenAt}}</small></span>
-        <form method="post" action="/admin/sessions/revoke">
-          <input type="hidden" name="session" value="{{.ID}}">
-          <button class="btn btn--danger" type="submit">Sign out</button>
-        </form>
+      <li class="list__row device">
+        <span class="list__main"><span class="device__name"><strong>{{.PersonName}}</strong>{{if .Current}} <span class="tag">This device</span>{{end}}</span>
+          <small class="muted"{{with .UserAgent}} title="{{.}}"{{end}}>{{if .Device}}{{.Device}}, last used{{else}}Last used{{end}} {{when .LastSeenAt}}</small></span>
+        <details class="menu">
+          <summary class="menu__btn" aria-label="More for {{.PersonName}}{{with .Device}} on {{.}}{{end}}" title="More">⋯</summary>
+          <div class="menu__panel">
+            <form method="post" action="/admin/sessions/revoke">
+              <input type="hidden" name="session" value="{{.ID}}">
+              <button class="menu__danger" type="submit">{{if .Current}}Sign out here{{else}}Sign out this device{{end}}</button>
+            </form>
+          </div>
+        </details>
       </li>
       {{else}}
       <li class="list__empty muted">No one is signed in on a phone or computer.</li>

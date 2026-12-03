@@ -681,6 +681,19 @@ input, select, textarea { -webkit-user-select: text; user-select: text; }
 }
 .menu__panel a { padding: 10px 12px; border-radius: 8px; color: var(--fg); text-decoration: none; }
 .menu__panel a:hover, .menu__panel a:focus-visible { background: var(--line); outline: none; }
+/* A button in a menu looks like its links: a form's action, such as signing out. */
+.menu__panel form { margin: 0; display: flex; }
+.menu__panel button {
+  flex: 1; padding: 10px 12px; border: 0; border-radius: 8px; background: none;
+  color: var(--fg); font: inherit; text-align: left; cursor: pointer;
+}
+.menu__panel button:hover, .menu__panel button:focus-visible { background: var(--line); outline: none; }
+.menu__panel .menu__danger { color: var(--danger); }
+/* Devices: the ⋯ sits at the top right of each row. */
+.device { align-items: flex-start; }
+/* The name, with "This device" as a small tag beside it. */
+.device__name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.device > .menu { margin: -10px -8px -10px 0; }
 
 .dialog {
   border: 0; border-radius: 20px; padding: 24px; width: min(520px, calc(100vw - 32px));
