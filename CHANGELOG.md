@@ -14,6 +14,7 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 ### Changed
 
 - **Admin's Chores list is in board order** by default, not by name. Its **Sort** menu says **Board order** instead of **Name**.
+- **Tidier Devices.** In **Admin › Devices**, **Sign out** and **Remove** are in a **⋯** menu at the top right of each phone, computer and display, so the button no longer squashes up beside long text. Signed-in phones and computers say what they are, such as "Safari on iPhone" or "Chrome on Windows", instead of the browser's whole User-Agent (still there if you hover over it), and **This device** sits beside the name.
 
 ### Upgrade notes
 

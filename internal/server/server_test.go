@@ -759,7 +759,10 @@ func TestDevicesAdmin(t *testing.T) {
 	phone := h.phone()
 
 	r := phone.get("/admin/devices")
-	expect(t, r, http.StatusOK, "Kitchen", "Make this a household display", "This device")
+	expect(t, r, http.StatusOK, "Kitchen", "Make this a household display", "This device",
+		// Removing and signing out are in each row's ⋯ menu.
+		`<summary class="menu__btn" aria-label="More for Kitchen"`, ">Remove this display<", ">Sign out here<")
+	expectNot(t, r, "btn--danger")
 
 	hall := h.setUpDisplayLocked()
 	expectRedirect(t, hall.get("/admin"), "/admin/unlock")

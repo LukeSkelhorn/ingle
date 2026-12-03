@@ -467,6 +467,9 @@ type sessionRow struct {
 	dbq.ListPersonalSessionsRow
 	ID      string
 	Current bool
+	// Device is what it is, from its User-Agent, such as "Safari on
+	// iPhone"; "" if that can't be told.
+	Device string
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
@@ -496,6 +499,7 @@ func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, status in
 			ListPersonalSessionsRow: row,
 			ID:                      hex.EncodeToString(row.TokenHash),
 			Current:                 string(row.TokenHash) == string(id.Session.TokenHash),
+			Device:                  deviceName(row.UserAgent),
 		})
 	}
 	v := s.view(r, "Devices", data)
