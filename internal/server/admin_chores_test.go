@@ -164,6 +164,56 @@ func TestChoreFormDayMode(t *testing.T) {
 	expect(t, phone.get("/admin/chores"), http.StatusOK, "Weekly: Tue or Thu", "Once on a weekday")
 }
 
+func TestChoreFormEveryN(t *testing.T) {
+	h := newHarness(t)
+	h.setUp()
+	phone := h.phone()
+	base := func(title string, extra url.Values) url.Values {
+		v := url.Values{"title": {title}, "mode": {"pool"}, "starts_on": {"2026-07-01"}, "suggest_offered": {"1"}}
+		for k, vs := range extra {
+			v[k] = vs
+		}
+		return v
+	}
+
+	expect(t, phone.get("/admin/chores/new"), http.StatusOK, `name="interval" value="1"`, `name="month_by" value="day" checked`,
+		`<option value="-1">last</option>`)
+	notContains(t, phone.get("/admin/chores/new"), `value="fortnightly"`)
+
+	expectRedirect(t, phone.post("/admin/chores", base("Big clean", url.Values{
+		"repeat": {"weekly"}, "interval": {"4"}, "days": {"6"},
+	})), "/admin/chores")
+	big := h.chore("Big clean")
+	if big.Rrule == nil || *big.Rrule != "FREQ=WEEKLY;INTERVAL=4;BYDAY=SA" {
+		t.Fatalf("rrule = %v", big.Rrule)
+	}
+	expect(t, phone.get("/admin/chores/"+itoa(big.ID)), http.StatusOK, `name="interval" value="4"`, `<option value="weekly" selected>`)
+
+	expectRedirect(t, phone.post("/admin/chores", base("Car wash", url.Values{
+		"repeat": {"monthly"}, "interval": {"1"}, "month_by": {"weekday"}, "month_nth": {"1"}, "month_weekday": {"6"}, "month_day": {"15"},
+	})), "/admin/chores")
+	car := h.chore("Car wash")
+	if car.Rrule == nil || *car.Rrule != "FREQ=MONTHLY;BYDAY=1SA" {
+		t.Fatalf("rrule = %v", car.Rrule)
+	}
+	expect(t, phone.get("/admin/chores/"+itoa(car.ID)), http.StatusOK,
+		`name="month_by" value="weekday" checked`, `<option value="1" selected>first</option>`, `<option value="6" selected>Saturday</option>`)
+
+	expectRedirect(t, phone.post("/admin/chores", base("Gutters", url.Values{
+		"repeat": {"monthly"}, "interval": {"3"}, "month_by": {"day"}, "month_day": {"-1"},
+	})), "/admin/chores")
+	expectRedirect(t, phone.post("/admin/chores", base("Plants", url.Values{"repeat": {"daily"}, "interval": {"2"}})), "/admin/chores")
+	expectRedirect(t, phone.post("/admin/chores", base("Bins", url.Values{"repeat": {"fortnightly"}, "days": {"1"}})), "/admin/chores")
+
+	expect(t, phone.get("/admin/chores"), http.StatusOK,
+		"Every 4 weeks: Sat", "Monthly, first Saturday", "Every 3 months, last day", "Every 2 days", "Every 2 weeks: Mon")
+
+	expect(t, phone.post("/admin/chores", base("Too far", url.Values{"repeat": {"weekly"}, "interval": {"60"}, "days": {"1"}})),
+		http.StatusUnprocessableEntity, "Choose every 1 to 52 weeks.")
+	expect(t, phone.post("/admin/chores", base("Not a number", url.Values{"repeat": {"daily"}, "interval": {"two"}})),
+		http.StatusUnprocessableEntity, "Enter a whole number.")
+}
+
 func TestChoreFormShared(t *testing.T) {
 	h := newHarness(t)
 	h.setUp()
