@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -57,8 +58,23 @@ type Config struct {
 	BackupDir          string
 	BackupKeep         int
 	BackupAt           string
-	Legacy             []string
+	// Cloud is the off-site copy of photos with Ingle Cloud, for a
+	// self-hoster with a plan; off without a licence key.
+	Cloud  Cloud
+	Legacy []string
 }
+
+// Cloud is how to reach Ingle Cloud: CLOUD_KEY is the licence key,
+// CLOUD_PHOTOS_KEY the key the photos are encrypted with, and CLOUD_URL
+// Ingle Cloud itself (unset: offsite.DefaultURL).
+type Cloud struct {
+	Licence   string
+	PhotosKey []byte
+	URL       string
+}
+
+// On reports whether the copy is on.
+func (c Cloud) On() bool { return c.Licence != "" }
 
 var fileExists = func(path string) bool {
 	fi, err := os.Stat(path)
@@ -135,6 +151,22 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf(Prefix+"BACKUP_AT %q: want HH:MM", at)
 	}
 
+	cloud := Cloud{Licence: get("CLOUD_KEY", ""), URL: get("CLOUD_URL", "")}
+	switch photosKey := get("CLOUD_PHOTOS_KEY", ""); {
+	case cloud.Licence == "" && photosKey == "":
+	case cloud.Licence == "" || photosKey == "":
+		return Config{}, errors.New("set both " + Prefix + "CLOUD_KEY (your licence key) and " + Prefix + "CLOUD_PHOTOS_KEY (make one with: openssl rand -base64 32), or neither")
+	default:
+		if cloud.PhotosKey, err = secrets.ParseMasterKey(photosKey); err != nil {
+			return Config{}, fmt.Errorf(Prefix+"CLOUD_PHOTOS_KEY: %w", err)
+		}
+	}
+	if u := cloud.URL; u != "" {
+		if p, err := url.Parse(u); err != nil || (p.Scheme != "https" && p.Scheme != "http") || p.Host == "" {
+			return Config{}, fmt.Errorf(Prefix+"CLOUD_URL %q: want a URL such as https://home.ingleboard.app", u)
+		}
+	}
+
 	dbPath := legacyDB(get("DB_PATH", DefaultDBPath))
 	return Config{
 		Addr:               get("ADDR", DefaultAddr),
@@ -151,6 +183,7 @@ func load(getenv func(string) string) (Config, error) {
 		BackupDir:          get("BACKUP_DIR", filepath.Join(filepath.Dir(dbPath), "backups")),
 		BackupKeep:         keep,
 		BackupAt:           at,
+		Cloud:              cloud,
 		Legacy:             legacy,
 	}, nil
 }

@@ -101,6 +101,10 @@ func TestLoadInvalid(t *testing.T) {
 		{"INGLE_DATABASE_URL": "postgres://db/ingle", "INGLE_BACKUP_KEEP": "7", "INGLE_MASTER_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="},
 		{"INGLE_DATABASE_URL": "postgres://db/ingle"},
 		{"INGLE_MASTER_KEY": "too-short"},
+		{"INGLE_CLOUD_KEY": "ingle_1_abc"},
+		{"INGLE_CLOUD_PHOTOS_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="},
+		{"INGLE_CLOUD_KEY": "ingle_1_abc", "INGLE_CLOUD_PHOTOS_KEY": "too-short"},
+		{"INGLE_CLOUD_KEY": "ingle_1_abc", "INGLE_CLOUD_PHOTOS_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=", "INGLE_CLOUD_URL": "home.ingleboard.app"},
 	} {
 		if _, err := load(func(k string) string { return tc[k] }); err == nil {
 			t.Errorf("load(%v) succeeded, want error", tc)
@@ -161,5 +165,21 @@ func TestLoadLegacyDatabase(t *testing.T) {
 				t.Errorf("DBPath = %q, want %q", cfg.DBPath, tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadCloud(t *testing.T) {
+	c, err := load(func(string) string { return "" })
+	if err != nil || c.Cloud.On() {
+		t.Fatalf("default: %+v, %v", c.Cloud, err)
+	}
+	env := map[string]string{
+		"INGLE_CLOUD_KEY":        "ingle_1_abc",
+		"INGLE_CLOUD_PHOTOS_KEY": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+		"INGLE_CLOUD_URL":        "http://localhost:8080",
+	}
+	c, err = load(func(k string) string { return env[k] })
+	if err != nil || !c.Cloud.On() || c.Cloud.Licence != "ingle_1_abc" || len(c.Cloud.PhotosKey) != 32 || c.Cloud.URL != "http://localhost:8080" {
+		t.Errorf("cloud = %+v, %v", c.Cloud, err)
 	}
 }
