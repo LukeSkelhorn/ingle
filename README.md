@@ -62,6 +62,23 @@ Set these as environment variables, or copy `.env.example` to `.env`. Task loads
 | `INGLE_BACKUP_KEEP` | `14`              | How many backups to keep; `0` turns backups off |
 | `INGLE_BACKUP_AT`   | `03:00`           | When the nightly backup runs, household time |
 | `INGLE_TRUSTED_PROXIES` | (none)        | Reverse proxies (CIDRs or IPs) whose `X-Forwarded-For` is believed, so rate limits apply per device |
+| `INGLE_CLOUD_KEY`   | (none)            | Your Ingle Cloud licence key, for an off-site copy of your photos (see below) |
+| `INGLE_CLOUD_PHOTOS_KEY` | (none)       | The key your photos are encrypted with before they're copied. Make one with `openssl rand -base64 32` |
+| `INGLE_CLOUD_URL`   | `https://home.ingleboard.app` | Ingle Cloud                |
+
+### An off-site copy of your photos (Ingle Cloud)
+
+With an [Ingle Cloud](https://ingleboard.app/pricing/) plan, your server can keep a copy of its screensaver photos and people's pictures with us. Then if the server is lost, a new one gets them back. The photos stay on your server as well: this only adds a copy.
+
+1. Copy your licence key from your Ingle Cloud account, into `INGLE_CLOUD_KEY`.
+2. Make a photos key with `openssl rand -base64 32`, into `INGLE_CLOUD_PHOTOS_KEY`. **Save it in your password manager too.** Each photo is encrypted with it before it leaves your server, so we can't see them. Without it, nobody can open the copy, us included.
+3. Restart Ingle. It logs `offsite.on`, then copies new and removed photos every 5 minutes (`offsite.synced`).
+
+Each file is encrypted with AES-256-GCM, its path inside, and named by an HMAC of its path, so the names say nothing either. What's been copied is kept in `offsite.json` in the data folder. If more than half the copied files vanish at once, their copies are kept rather than removed, in case a folder was lost. Photos from `INGLE_PHOTOS_DIR` are your own folder, so they aren't copied.
+
+Each Ingle Cloud plan may keep 2.5 GB, about 5,000 photos. When it's full, new photos aren't copied (`offsite.full`). When the plan ends, nothing new is copied, and the copy is deleted 30 days later. We'll email you a week before.
+
+**Getting them back.** On the new server, set the same three settings, restore the database from a backup, and run `ingle cloud-photos restore` before starting Ingle (with Docker: `docker compose run --rm ingle cloud-photos restore`). It puts back every photo and picture that's missing, and leaves any already there.
 
 ## The board
 

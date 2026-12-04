@@ -26,6 +26,7 @@ import (
 	"github.com/lukeskelhorn/ingle/internal/locale"
 	"github.com/lukeskelhorn/ingle/internal/lock"
 	"github.com/lukeskelhorn/ingle/internal/module"
+	"github.com/lukeskelhorn/ingle/internal/offsite"
 	"github.com/lukeskelhorn/ingle/internal/photos"
 	"github.com/lukeskelhorn/ingle/internal/secrets"
 	"github.com/lukeskelhorn/ingle/internal/server"
@@ -453,6 +454,13 @@ func (c *core) runJobs(ctx context.Context) {
 		wg.Go(func() { nightlyLoop(ctx, c.cfg.BackupAt, c.backupLoc, c.clearHistory) })
 	}
 	wg.Go(func() { c.srv.RunModuleLoops(ctx) })
+	if c.cfg.Cloud.On() {
+		if cl, err := cloudPhotos(c.cfg, c.log); err != nil {
+			c.log.Error("offsite.off", slog.Any("err", err))
+		} else {
+			wg.Go(func() { cl.Run(ctx) })
+		}
+	}
 	wg.Wait()
 }
 
@@ -530,6 +538,34 @@ func openDB(ctx context.Context, cfg config.Config) (*sql.DB, error) {
 		return store.OpenPostgres(ctx, store.PostgresOptions{URL: cfg.DatabaseURL, MigrateURL: cfg.DatabaseMigrateURL})
 	}
 	return store.Open(ctx, cfg.DBPath)
+}
+
+// cloudPhotos is the off-site copy of photos with Ingle Cloud.
+func cloudPhotos(cfg config.Config, log *slog.Logger) (*offsite.Client, error) {
+	return offsite.New(offsite.Config{
+		URL: cfg.Cloud.URL, Licence: cfg.Cloud.Licence, Key: cfg.Cloud.PhotosKey,
+		DataDir: filepath.Dir(cfg.DBPath), Log: log,
+	})
+}
+
+// RestoreCloudPhotos fetches the off-site copy of photos and people's
+// pictures from Ingle Cloud and puts back any that are missing here, for
+// a new server after the old one was lost. It returns how many it put
+// back.
+func RestoreCloudPhotos(ctx context.Context, log *slog.Logger) (int, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return 0, err
+	}
+	if !cfg.Cloud.On() {
+		return 0, errors.New("set " + config.Prefix + "CLOUD_KEY and " + config.Prefix + "CLOUD_PHOTOS_KEY, the same as when the photos were copied")
+	}
+	cl, err := cloudPhotos(cfg, log)
+	if err != nil {
+		return 0, err
+	}
+	res, err := cl.Restore(ctx)
+	return res.Restored, err
 }
 
 // Backup writes one backup of the database and returns its path.
