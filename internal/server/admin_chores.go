@@ -244,7 +244,11 @@ type choreForm struct {
 	Repeat           string
 	Days             []time.Weekday
 	DayMode          string
+	Interval         int
 	MonthDay         int
+	MonthBy          string
+	MonthNth         int
+	MonthWeekday     time.Weekday
 	Custom           string
 	StartsOn         string
 	DueTimes         []string
@@ -296,6 +300,40 @@ func showBeforeLabel(m int64) string {
 // HasDay is used by the template's day checkboxes.
 func (f choreForm) HasDay(d time.Weekday) bool { return slices.Contains(f.Days, d) }
 
+// NthOptions are the "On the first … last" choices for a monthly chore.
+func (choreForm) NthOptions() []nthOption {
+	return []nthOption{{1, "first"}, {2, "second"}, {3, "third"}, {4, "fourth"}, {chores.LastWeek, "last"}}
+}
+
+type nthOption struct {
+	Value int
+	Label string
+}
+
+func (f choreForm) recurrence() chores.Recurrence {
+	rec := chores.Recurrence{Kind: f.Repeat, Interval: f.Interval, Days: f.Days, MonthDay: f.MonthDay}
+	if f.Repeat == chores.RepeatMonthly && f.MonthBy == "weekday" {
+		rec.Nth, rec.Weekday = f.MonthNth, f.MonthWeekday
+	}
+	return rec
+}
+
+func nthOf(t time.Time) int {
+	if n := (t.Day()-1)/7 + 1; n <= 4 {
+		return n
+	}
+	return chores.LastWeek
+}
+
+func nthWord(n int) string {
+	for _, o := range (choreForm{}).NthOptions() {
+		if o.Value == n {
+			return o.Label
+		}
+	}
+	return ""
+}
+
 func (s *Server) newChoreForm(r *http.Request) (choreForm, error) {
 	people, err := s.Household.People(r.Context(), hhOf(r))
 	if err != nil {
@@ -314,6 +352,7 @@ func (s *Server) newChoreForm(r *http.Request) (choreForm, error) {
 		Back: choreBack(r.URL.Query().Get("back"), people),
 		Mode: chores.ModeAssigned, Repeat: chores.RepeatWeekly, DayMode: chores.DayEach,
 		Days: []time.Weekday{today.Weekday()}, MonthDay: today.Day(),
+		Interval: 1, MonthBy: "day", MonthNth: nthOf(today), MonthWeekday: today.Weekday(),
 		StartsOn: today.Format(chores.DateLayout), Money: "0.00", Emoji: newEmojiField(emoji.Chore, ""),
 		ShowBefore: strconv.FormatInt(chores.DefaultShowBefore, 10),
 		Everyone:   true,
@@ -339,8 +378,13 @@ func (s *Server) choreFormFor(r *http.Request, c dbq.Chore) (choreForm, error) {
 	}
 	f.Everyone, f.AdultPoints = c.ForEveryone == 1, c.AdultPoints
 	f.Repeat, f.Days, f.Custom, f.DayMode = rec.Kind, rec.Days, rec.Raw, c.DayMode
+	f.Interval = rec.Every()
 	if rec.Kind == chores.RepeatMonthly {
-		f.MonthDay = rec.MonthDay
+		if rec.Nth != 0 {
+			f.MonthBy, f.MonthNth, f.MonthWeekday = "weekday", rec.Nth, rec.Weekday
+		} else {
+			f.MonthDay = rec.MonthDay
+		}
 	}
 	f.StartsOn, f.Points, f.Money = c.StartsOn, c.Points, formatMoneyInput(c.Pence)
 	f.DueTimes = chores.Times(c)
@@ -456,6 +500,21 @@ func (s *Server) readChoreForm(w http.ResponseWriter, r *http.Request, f *choreF
 	if n, err := strconv.Atoi(fm.str("month_day")); err == nil {
 		f.MonthDay = n
 	}
+	f.Interval = 1
+	if v := fm.str("interval"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			fm.errs.Add("interval", "Enter a whole number.")
+		}
+		f.Interval = n
+	}
+	f.MonthBy = fm.str("month_by")
+	if n, err := strconv.Atoi(fm.str("month_nth")); err == nil {
+		f.MonthNth = n
+	}
+	if n, err := strconv.Atoi(fm.str("month_weekday")); err == nil && n >= 0 && n <= 6 {
+		f.MonthWeekday = time.Weekday(n)
+	}
 	f.Back = choreBack(fm.str("back"), f.People)
 	pick := "people_ids"
 	if f.Mode == chores.ModeEach {
@@ -479,7 +538,7 @@ func (s *Server) readChoreForm(w http.ResponseWriter, r *http.Request, f *choreF
 	}
 	in := chores.Input{
 		Title: f.Title, Emoji: f.Emoji.Value, Description: f.Description, Mode: f.Mode,
-		Repeat:   chores.Recurrence{Kind: f.Repeat, Days: f.Days, MonthDay: f.MonthDay},
+		Repeat:   f.recurrence(),
 		DayMode:  f.DayMode,
 		StartsOn: f.StartsOn, DueTimes: f.DueTimes, ShowBefore: showBefore,
 		Points: f.Points, Pence: pence, RequiresApproval: f.RequiresApproval, OnTheDay: f.OnTheDay,
@@ -633,21 +692,32 @@ func describeSchedule(rec chores.Recurrence, dayMode, startsOn string) string {
 		}
 		return "Once"
 	case chores.RepeatDaily:
-		return "Every day"
+		return every(rec, "Every day", "days")
 	case chores.RepeatWeekdays:
 		if anyDay {
 			return "Once on a weekday"
 		}
 		return "Weekdays"
 	case chores.RepeatWeekly:
-		return "Weekly: " + days()
+		return every(rec, "Weekly", "weeks") + ": " + days()
 	case chores.RepeatFortnightly:
 		return "Every 2 weeks: " + days()
 	case chores.RepeatMonthly:
-		if rec.MonthDay == chores.LastDayOfMonth {
-			return "Monthly, last day"
+		on := "day " + strconv.Itoa(rec.MonthDay)
+		switch {
+		case rec.Nth != 0:
+			on = nthWord(rec.Nth) + " " + rec.Weekday.String()
+		case rec.MonthDay == chores.LastDayOfMonth:
+			on = "last day"
 		}
-		return "Monthly, day " + strconv.Itoa(rec.MonthDay)
+		return every(rec, "Monthly", "months") + ", " + on
 	}
 	return "Custom"
+}
+
+func every(rec chores.Recurrence, one, units string) string {
+	if rec.Every() == 1 {
+		return one
+	}
+	return "Every " + strconv.Itoa(rec.Every()) + " " + units
 }

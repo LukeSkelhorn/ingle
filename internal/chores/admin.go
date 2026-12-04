@@ -362,6 +362,10 @@ func (s *Service) validate(ctx context.Context, q *dbq.Queries, householdID int6
 			field = "days"
 		case errors.Is(err, ErrBadMonthly):
 			field = "month_day"
+		case errors.Is(err, ErrBadNth):
+			field = "month_nth"
+		case errors.Is(err, ErrBadInterval):
+			field = "interval"
 		}
 		errs.Add(field, sentence(err.Error()))
 	} else if rule != nil {

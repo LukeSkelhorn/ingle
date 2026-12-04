@@ -64,14 +64,23 @@
       <span>How often?</span>
       <select name="repeat">
         <option value="once"{{if eq .Data.Repeat "once"}} selected{{end}}>Just once</option>
-        <option value="daily"{{if eq .Data.Repeat "daily"}} selected{{end}}>Every day</option>
+        <option value="daily"{{if eq .Data.Repeat "daily"}} selected{{end}}>Daily</option>
         <option value="weekdays"{{if eq .Data.Repeat "weekdays"}} selected{{end}}>Weekdays (Mon–Fri)</option>
         <option value="weekly"{{if eq .Data.Repeat "weekly"}} selected{{end}}>Weekly, on…</option>
-        <option value="fortnightly"{{if eq .Data.Repeat "fortnightly"}} selected{{end}}>Every 2 weeks, on…</option>
-        <option value="monthly"{{if eq .Data.Repeat "monthly"}} selected{{end}}>Monthly, on day…</option>
+        <option value="monthly"{{if eq .Data.Repeat "monthly"}} selected{{end}}>Monthly, on…</option>
         {{if .Data.Custom}}<option value="custom"{{if eq .Data.Repeat "custom"}} selected{{end}}>Custom ({{.Data.Custom}})</option>{{end}}
       </select>
       {{template "err" index .Errors "repeat"}}
+    </label>
+    <label class="field field--short" data-show-when="repeat=daily,weekly,monthly">
+      <span data-show-when="repeat=daily">Every how many days?</span>
+      <span data-show-when="repeat=weekly">Every how many weeks?</span>
+      <span data-show-when="repeat=monthly">Every how many months?</span>
+      <input type="number" name="interval" value="{{.Data.Interval}}" min="1" max="365" inputmode="numeric">
+      <small class="muted field__hint" data-show-when="repeat=daily">1 is every day, 2 is every other day.</small>
+      <small class="muted field__hint" data-show-when="repeat=weekly">1 is every week, 4 is every 4 weeks.</small>
+      <small class="muted field__hint" data-show-when="repeat=monthly">1 is every month, 3 is every 3 months.</small>
+      {{template "err" index .Errors "interval"}}
     </label>
     <fieldset class="field" data-show-when="repeat=weekly,fortnightly">
       <legend>On</legend>
@@ -94,21 +103,50 @@
         <label class="choice__item">
           <input type="radio" name="day_mode" value="any"{{if eq .Data.DayMode "any"}} checked{{end}}>
           <span><strong>Any one of these days</strong>
-            <small class="muted" data-show-when="repeat=weekly">Due once a week, on whichever ticked day suits.</small>
-            <small class="muted" data-show-when="repeat=fortnightly">Due once a fortnight, on whichever ticked day suits.</small>
+            <small class="muted" data-show-when="repeat=weekly,fortnightly">Due once in each week it repeats, on whichever ticked day suits.</small>
             <small class="muted" data-show-when="repeat=weekdays">Due once, on any weekday.</small></span>
         </label>
       </div>
       {{template "err" index .Errors "day_mode"}}
     </fieldset>
-    <label class="field field--short" data-show-when="repeat=monthly">
-      <span>Day of the month</span>
-      <select name="month_day">
-        {{range .Data.MonthDays}}<option value="{{.}}"{{if eq . $.Data.MonthDay}} selected{{end}}>{{.}}</option>{{end}}
-        <option value="-1"{{if eq .Data.MonthDay -1}} selected{{end}}>Last day</option>
-      </select>
-      {{template "err" index .Errors "month_day"}}
-    </label>
+    <fieldset class="field stack" data-show-when="repeat=monthly">
+      <legend>On</legend>
+      <div class="choice">
+        <label class="choice__item">
+          <input type="radio" name="month_by" value="day"{{if ne .Data.MonthBy "weekday"}} checked{{end}}>
+          <span><strong>A date</strong>
+            <small class="muted">Such as the 15th, or the last day.</small></span>
+        </label>
+        <label class="choice__item">
+          <input type="radio" name="month_by" value="weekday"{{if eq .Data.MonthBy "weekday"}} checked{{end}}>
+          <span><strong>A day of the week</strong>
+            <small class="muted">Such as the first Saturday.</small></span>
+        </label>
+      </div>
+      <label class="field field--short" data-show-when="month_by=day">
+        <span>Day of the month</span>
+        <select name="month_day">
+          {{range .Data.MonthDays}}<option value="{{.}}"{{if eq . $.Data.MonthDay}} selected{{end}}>{{.}}</option>{{end}}
+          <option value="-1"{{if eq .Data.MonthDay -1}} selected{{end}}>Last day</option>
+        </select>
+        {{template "err" index .Errors "month_day"}}
+      </label>
+      <div class="row" data-show-when="month_by=weekday">
+        <label class="field field--short">
+          <span>The</span>
+          <select name="month_nth">
+            {{range .Data.NthOptions}}<option value="{{.Value}}"{{if eq .Value $.Data.MonthNth}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+        </label>
+        <label class="field field--short">
+          <span>Day</span>
+          <select name="month_weekday">
+            {{range .Data.WeekOrder}}<option value="{{printf "%d" .}}"{{if eq . $.Data.MonthWeekday}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+      </div>
+      {{template "err" index .Errors "month_nth"}}
+    </fieldset>
 
     <div class="row">
       <label class="field">
