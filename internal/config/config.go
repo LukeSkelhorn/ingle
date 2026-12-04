@@ -58,15 +58,11 @@ type Config struct {
 	BackupDir          string
 	BackupKeep         int
 	BackupAt           string
-	// Cloud is the off-site copy of photos with Ingle Cloud, for a
-	// self-hoster with a plan; off without a licence key.
-	Cloud  Cloud
-	Legacy []string
+	Cloud              Cloud
+	Legacy             []string
 }
 
-// Cloud is how to reach Ingle Cloud: CLOUD_KEY is the licence key,
-// CLOUD_PHOTOS_KEY the key the photos are encrypted with, and CLOUD_URL
-// Ingle Cloud itself (unset: offsite.DefaultURL).
+// Cloud is how to reach Ingle Cloud: CLOUD_KEY is the licence key, CLOUD_PHOTOS_KEY the key the photos are encrypted with, and CLOUD_URL Ingle Cloud itself (unset: offsite.DefaultURL).
 type Cloud struct {
 	Licence   string
 	PhotosKey []byte

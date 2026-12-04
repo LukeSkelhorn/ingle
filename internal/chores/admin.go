@@ -160,7 +160,6 @@ func (s *Service) ArchiveChore(ctx context.Context, householdID, actorID, id int
 }
 
 // ReorderChores puts the active chores with these ids in this order, in the places they hold now.
-// An id that isn't an active chore of the household is ErrNotFound.
 func (s *Service) ReorderChores(ctx context.Context, householdID int64, ids []int64) error {
 	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
 		list, err := q.ListChores(ctx, householdID)

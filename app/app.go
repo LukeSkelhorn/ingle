@@ -540,7 +540,6 @@ func openDB(ctx context.Context, cfg config.Config) (*sql.DB, error) {
 	return store.Open(ctx, cfg.DBPath)
 }
 
-// cloudPhotos is the off-site copy of photos with Ingle Cloud.
 func cloudPhotos(cfg config.Config, log *slog.Logger) (*offsite.Client, error) {
 	return offsite.New(offsite.Config{
 		URL: cfg.Cloud.URL, Licence: cfg.Cloud.Licence, Key: cfg.Cloud.PhotosKey,
@@ -548,10 +547,7 @@ func cloudPhotos(cfg config.Config, log *slog.Logger) (*offsite.Client, error) {
 	})
 }
 
-// RestoreCloudPhotos fetches the off-site copy of photos and people's
-// pictures from Ingle Cloud and puts back any that are missing here, for
-// a new server after the old one was lost. It returns how many it put
-// back.
+// RestoreCloudPhotos fetches the off-site copy of photos and people's pictures from Ingle Cloud and puts back any that are missing here, for a new server after the old one was lost.
 func RestoreCloudPhotos(ctx context.Context, log *slog.Logger) (int, error) {
 	cfg, err := config.Load()
 	if err != nil {

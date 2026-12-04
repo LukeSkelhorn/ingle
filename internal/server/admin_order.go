@@ -44,7 +44,6 @@ func (s *Server) handleReorder(reorder func(context.Context, board.Actor, []int6
 			ids = append(ids, id)
 		}
 		err := reorder(r.Context(), s.ActorOf(r), ids)
-		// A list that changed meanwhile is shown as it is now.
 		if err != nil && !errors.Is(err, board.ErrNotFound) && !errors.Is(err, board.ErrRepeated) {
 			s.serverError(w, r, err)
 			return

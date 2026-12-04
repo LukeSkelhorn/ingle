@@ -25,7 +25,6 @@
         .then(function (res) { if (!res.ok) post(body); }, function () { post(body); });
     }
 
-    // Let the server's page say why, such as changes being turned off.
     function post(body) {
       var f = document.createElement("form");
       f.method = "post";
