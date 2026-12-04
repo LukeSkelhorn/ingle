@@ -163,10 +163,7 @@ func (s *Service) ArchiveChore(ctx context.Context, a Actor, id int64) error {
 	return nil
 }
 
-// ReorderChores puts chores in the order of ids. The chores listed take the places they hold between them now,
-// and any left out keep theirs, so a part of the list, like one person's chores, can be reordered alone.
-// Each id must be an active chore of the household (ErrNotFound) and listed once (ErrRepeated).
-// Archived chores aren't in the order: one put back goes at the end, as a new one does.
+// ReorderChores puts chores in the order of ids.
 func (s *Service) ReorderChores(ctx context.Context, a Actor, ids []int64) error {
 	hh, err := s.adminChange(ctx, a)
 	if err != nil {
@@ -267,8 +264,6 @@ func (s *Service) RestorePerson(ctx context.Context, a Actor, id int64) error {
 }
 
 // ReorderPeople puts people, and so the board's columns, in the order of ids, as ReorderChores does chores.
-// Each id must be an active person of the household (ErrNotFound) and listed once (ErrRepeated).
-// Someone restored from the archive goes at the end, as someone new does.
 func (s *Service) ReorderPeople(ctx context.Context, a Actor, ids []int64) error {
 	hh, err := s.adminChange(ctx, a)
 	if err != nil {
@@ -409,8 +404,6 @@ func (s *Service) ArchiveReward(ctx context.Context, a Actor, id int64) error {
 }
 
 // ReorderRewards puts rewards in the order of ids, as ReorderChores does chores.
-// Each id must be an active reward of the household (ErrNotFound) and listed once (ErrRepeated).
-// A reward restored from the archive goes at the end, as a new one does.
 func (s *Service) ReorderRewards(ctx context.Context, a Actor, ids []int64) error {
 	hh, err := s.rewardChange(ctx, a)
 	if err != nil {

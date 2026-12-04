@@ -18,9 +18,7 @@ type Item struct {
 	SortOrder int64
 }
 
-// Reorder puts ids, in the order given, into the places those same items hold in current, which is in its
-// present order. Items not in ids keep their places. Each item's index becomes its sort order, and set is
-// called for every item whose sort order changes.
+// Reorder puts ids, in the order given, into the places those same items hold in current, which is in its present order.
 func Reorder(current []Item, ids []int64, set func(id, sortOrder int64) error) error {
 	at := make(map[int64]int, len(current))
 	for i, it := range current {

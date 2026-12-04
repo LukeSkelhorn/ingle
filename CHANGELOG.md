@@ -6,6 +6,8 @@ Each release's section is also its GitHub release notes (`task release:notes`).
 
 ## [Unreleased]
 
+## [v0.5.2] - 2026-12-04
+
 ### Added
 
 - **Repeat a chore every few days, weeks or months.** In a chore's **When**, Daily, Weekly and Monthly ask "Every how many…?", so a chore can be every 4 weeks on a Saturday, every other day, or every 3 months. **Every 2 weeks** is now Weekly with 2, and chores already set to it carry on as they were. ([DOM-216](https://linear.app/skeltech/issue/DOM-216))

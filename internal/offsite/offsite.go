@@ -1,11 +1,4 @@
-// Package offsite keeps an encrypted copy of this server's photos and
-// people's pictures with Ingle Cloud, for a self-hoster with a plan, so a
-// server that's lost can get them back (`ingle cloud-photos restore`).
-//
-// The files stay here too: the copy only adds to them. Each is encrypted
-// with the photos key (INGLE_CLOUD_PHOTOS_KEY) before it's sent, and named
-// by a keyed hash of its path, so Ingle Cloud holds only ciphertext under
-// names that say nothing. Without the photos key nobody can read the copy.
+// Package offsite keeps an encrypted copy of this server's photos and people's pictures with Ingle Cloud, for a self-hoster with a plan, so a server that's lost can get them back (`ingle cloud-photos restore`).
 package offsite
 
 import (
@@ -35,15 +28,11 @@ import (
 // DefaultURL is Ingle Cloud.
 const DefaultURL = "https://home.ingleboard.app"
 
-// filesPath is Ingle Cloud's API for the copies.
 const filesPath = "/cloud/v1/files"
 
-// Dirs are the folders in the data folder that are copied: the photos
-// uploaded for the screensaver, and people's pictures. They're what the
-// nightly backup copies besides the database.
+// Dirs are the folders in the data folder that are copied: the photos uploaded for the screensaver, and people's pictures.
 var Dirs = []string{"photos", "avatars"}
 
-// stateFile, in the data folder, is what's been copied.
 const stateFile = "offsite.json"
 
 // Every is how often new and removed files are copied.
@@ -51,15 +40,9 @@ const Every = 5 * time.Minute
 
 // Config is how to reach Ingle Cloud.
 type Config struct {
-	// URL is Ingle Cloud; empty is DefaultURL.
-	URL string
-	// Licence is the self-hoster's licence key, from their Ingle Cloud
-	// account.
+	URL     string
 	Licence string
-	// Key is the photos key: 32 bytes only this server (and its owner's
-	// password manager) has.
-	Key []byte
-	// DataDir is the data folder, with Dirs in it.
+	Key     []byte
 	DataDir string
 	HTTP    *http.Client
 	Log     *slog.Logger
@@ -71,9 +54,7 @@ type Client struct {
 	cfg     Config
 	aead    cipher.AEAD
 	nameKey []byte
-	// fullAt is when Ingle Cloud last said the copies were full, so it's
-	// logged once a day.
-	fullAt time.Time
+	fullAt  time.Time
 }
 
 // New returns a client.
@@ -102,24 +83,20 @@ func New(cfg Config) (*Client, error) {
 	return &Client{cfg: cfg, aead: aead, nameKey: derive(cfg.Key, "ingle offsite: name")}, nil
 }
 
-// derive is a key of its own for purpose, from the photos key.
 func derive(key []byte, purpose string) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(purpose))
 	return m.Sum(nil)
 }
 
-// Name is what rel, a path in the data folder such as photos/abc.jpg, is
-// called at Ingle Cloud: the same every time, and meaningless without the
-// photos key.
+// Name is what rel, a path in the data folder such as photos/abc.jpg, is called at Ingle Cloud: the same every time, and meaningless without the photos key.
 func (c *Client) Name(rel string) string {
 	m := hmac.New(sha256.New, c.nameKey)
 	m.Write([]byte(rel))
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// Seal encrypts file rel's data for Ingle Cloud. The path goes inside, so
-// a restore knows where it goes, and the name is bound to it.
+// Seal encrypts file rel's data for Ingle Cloud.
 func (c *Client) Seal(rel string, data []byte) ([]byte, error) {
 	plain := make([]byte, 2, 2+len(rel)+len(data))
 	binary.BigEndian.PutUint16(plain, uint16(len(rel))) //nolint:gosec // valid paths are short: checked by Open
@@ -131,8 +108,7 @@ func (c *Client) Seal(rel string, data []byte) ([]byte, error) {
 	return c.aead.Seal(nonce, nonce, plain, []byte(c.Name(rel))), nil
 }
 
-// Open decrypts a copy called name: its path in the data folder, and its
-// data.
+// Open decrypts a copy called name: its path in the data folder, and its data.
 func (c *Client) Open(name string, sealed []byte) (rel string, data []byte, err error) {
 	n := c.aead.NonceSize()
 	if len(sealed) < n {
@@ -156,7 +132,6 @@ func (c *Client) Open(name string, sealed []byte) (rel string, data []byte, err 
 	return rel, plain[2+l:], nil
 }
 
-// validPath reports whether rel is a file in one of Dirs.
 func validPath(rel string) bool {
 	if rel != path.Clean(rel) || strings.HasPrefix(rel, "/") || strings.Contains(rel, "..") || strings.Contains(rel, "\\") {
 		return false
@@ -174,8 +149,6 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// copied is one file that's been copied: by its path, its name there,
-// and its size and time here when it was.
 type copied struct {
 	Name     string    `json:"name"`
 	Size     int64     `json:"size"`
@@ -209,7 +182,6 @@ func (c *Client) saveState(st map[string]copied) error {
 	return os.Rename(tmp, filepath.Join(c.cfg.DataDir, stateFile))
 }
 
-// local is the files in Dirs now, by path.
 func (c *Client) local() (map[string]os.FileInfo, error) {
 	out := map[string]os.FileInfo{}
 	for _, dir := range Dirs {
@@ -237,17 +209,12 @@ func (c *Client) local() (map[string]os.FileInfo, error) {
 
 // Errors from Ingle Cloud that stop a pass.
 var (
-	// ErrLicence is a licence key Ingle Cloud doesn't know.
 	ErrLicence = errors.New("offsite: Ingle Cloud doesn't know this licence key: copy it again from your Ingle Cloud account")
-	// ErrPlan is a plan that has ended, so nothing new is kept.
-	ErrPlan = errors.New("offsite: your Ingle Cloud plan has ended, so no new copies are kept")
-	// ErrFull is copies that are full.
-	ErrFull = errors.New("offsite: your Ingle Cloud copies are full")
+	ErrPlan    = errors.New("offsite: your Ingle Cloud plan has ended, so no new copies are kept")
+	ErrFull    = errors.New("offsite: your Ingle Cloud copies are full")
 )
 
-// Sync copies new and changed files to Ingle Cloud and removes the copies
-// of files that have gone. If more than half have gone at once it removes
-// none, in case a folder has been lost: the copy is what brings it back.
+// Sync copies new and changed files to Ingle Cloud and removes the copies of files that have gone, unless more than half have.
 func (c *Client) Sync(ctx context.Context) (Result, error) {
 	var res Result
 	st, err := c.loadState()
@@ -314,8 +281,7 @@ func (c *Client) Sync(ctx context.Context) (Result, error) {
 // Result is what a pass did.
 type Result struct{ Copied, Removed, Restored int }
 
-// Check forgets copies Ingle Cloud no longer has, so the next Sync sends
-// them again.
+// Check forgets copies Ingle Cloud no longer has, so the next Sync sends them again.
 func (c *Client) Check(ctx context.Context) error {
 	there, err := c.List(ctx)
 	if err != nil {
@@ -354,8 +320,7 @@ func (c *Client) List(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// Restore fetches every copy Ingle Cloud has and puts back any file
-// that's missing here. Files already here are left as they are.
+// Restore fetches every copy Ingle Cloud has and puts back any file that's missing here.
 func (c *Client) Restore(ctx context.Context) (Result, error) {
 	var res Result
 	names, err := c.List(ctx)
@@ -398,8 +363,6 @@ func (c *Client) Restore(ctx context.Context) (Result, error) {
 	return res, nil
 }
 
-// do calls Ingle Cloud: a file by name, or the list with name empty. A
-// JSON answer goes in out, a *bytes.Buffer gets the bytes.
 func (c *Client) do(ctx context.Context, method, name string, body []byte, out any) error {
 	u := c.cfg.URL + filesPath
 	if name != "" {
@@ -447,9 +410,7 @@ func (c *Client) do(ctx context.Context, method, name string, body []byte, out a
 	}
 }
 
-// Run copies new files every Every until ctx is done, and checks against
-// what Ingle Cloud has once a day. Errors are logged; a licence or plan
-// problem waits an hour, and full copies are logged once a day.
+// Run copies new files every Every until ctx is done, and checks against what Ingle Cloud has once a day.
 func (c *Client) Run(ctx context.Context) {
 	c.cfg.Log.Info("offsite.on", slog.String("url", c.cfg.URL))
 	var checked time.Time
@@ -479,7 +440,6 @@ func (c *Client) Run(ctx context.Context) {
 	}
 }
 
-// logErr logs err as it deserves, and says how long to wait.
 func (c *Client) logErr(ctx context.Context, msg string, err error) time.Duration {
 	switch {
 	case ctx.Err() != nil:

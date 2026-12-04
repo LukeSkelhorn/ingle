@@ -2,10 +2,6 @@ package server
 
 import "strings"
 
-// deviceName turns a browser's User-Agent into something a person
-// recognises, such as "Safari on iPhone" or "Chrome on Windows". It's only
-// a label: anything it can't tell is left out, and "" means it can't tell
-// either.
 func deviceName(ua string) string {
 	has := func(s string) bool { return strings.Contains(ua, s) }
 	var device string

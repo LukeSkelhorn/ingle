@@ -366,7 +366,6 @@ func (s *Service) RestorePerson(ctx context.Context, householdID, actorID, id in
 }
 
 // ReorderPeople puts the active people with these ids in this order, in the places they hold now.
-// An id that isn't an active person of the household is ErrNotFound.
 func (s *Service) ReorderPeople(ctx context.Context, householdID int64, ids []int64) error {
 	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
 		people, err := q.ListPeople(ctx, householdID)
@@ -669,7 +668,6 @@ func (s *Service) RestoreReward(ctx context.Context, householdID, actorID, id in
 }
 
 // ReorderRewards puts the active rewards with these ids in this order, in the places they hold now.
-// An id that isn't an active reward of the household is ErrNotFound.
 func (s *Service) ReorderRewards(ctx context.Context, householdID int64, ids []int64) error {
 	return s.st.WithTx(ctx, func(q *dbq.Queries) error {
 		rewards, err := q.ListRewards(ctx, householdID)

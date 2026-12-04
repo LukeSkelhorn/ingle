@@ -467,9 +467,7 @@ type sessionRow struct {
 	dbq.ListPersonalSessionsRow
 	ID      string
 	Current bool
-	// Device is what it is, from its User-Agent, such as "Safari on
-	// iPhone"; "" if that can't be told.
-	Device string
+	Device  string
 }
 
 func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
